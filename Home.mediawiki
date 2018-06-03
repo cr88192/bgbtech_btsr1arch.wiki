@@ -5,3 +5,6 @@ BtSR1 ISA
 * [[BTSR1_ABI|BSR1 C ABI]]
 * [[BTSR1_ROM|BSR1 ROM/Address Space]]
 * [[BTSR1_IsaDesc|BTSR1 Instruction Descriptions]]
+
+BJX2 ISA
+* [[BJX2_ISA|BJX2 Instruction Set]]
