@@ -15,5 +15,6 @@ The focus will be partly on keeping resource costs and implementation complexity
 A secondary goal is to have reasonably good code density.
 Performance is not the primary concern of this ISA.
 
+?
 
 BJX2 is intended as a bigger fancier ISA, for slightly higher end use-cases. BJX2 is derived from a similar base as BSR1, but is not intended to be binary compatible. Some of its design is based on experiences with my former BJX1 ISA effort, and (indirectly) the pain I dealt with trying to both target and do a Verilog implementation of the former (SuperH based) ISA design.
