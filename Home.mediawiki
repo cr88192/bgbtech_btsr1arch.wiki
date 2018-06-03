@@ -7,4 +7,4 @@ BtSR1 ISA
 * [[BTSR1_IsaDesc|BTSR1 Instruction Descriptions]]
 
 BJX2 ISA
-* [[BJX2_ISA|BJX2 Instruction Set]]
+* [[BJX2 ISA|BJX2 Instruction Set]]
