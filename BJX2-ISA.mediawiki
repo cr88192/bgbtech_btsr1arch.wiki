@@ -1,11 +1,56 @@
 BJX2
 * Variable-Length Instructions (16/32/48)
-* R0..R31, 64-bit
-* FR0..FR31, 64-bit
 * Derived from BSR1 and BJX1-64C
 ** Little-Endian
 ** Instructions as a sequence of 16-bit words.
 
+Registers:
+* R0..R31, 64-bit
+** There are 32, 64-bit GPRs.
+** R0..R15 will be Primary GPRs.
+** R16..R31 are Extended GPRs.
+* FR0..FR31, 64-bit
+** There are 32, 64-bit Floating Point Registers.
+** FR0..FR15 will be Primary FPRs.
+** FR16..FR31 are Extended FPRs (Optional).
+* C0..C31, 64-bit.
+** Control Registers.
+** Not all of these necessarily exist.
+* S0..S31, 64-bit
+** Shadow Registers.
+
+Special Purpose Registers:
+* R15 / SP: Will be the Stack Pointer.
+* C0 / PC: Program Counter
+* C1 / LR: Link Register
+* C2 / SR: Status Register.
+* C3 / VBR: Vector Base Register.
+* C4 / DLR: Displacement Low Register.
+* C5 / DHR: Displacement High Register.
+* C6 / GBR: Global Base Register.
+* C7 / TBR: Thread Base Register.
+* C8 / TTB: Translation Table Base.
+* C9 / TEA: Translation Effective Address.
+* C10 / MMCR: MMU Control Register
+* C11 / EXSR: Exception Status Register.
+
+
+
+SR Bits:
+* 0: T, Used as a True/False status, or Carry for ADC/SBB.
+* 1: S, Special Status Flag.
+* 3/2: Interrupt Priority Level
+** 00: Interrupts Disabled.
+** 01: High Priority Only (System/Fault).
+** 10: Medium Priority Only (Timers, ...).
+** 11: All Interrupts Enabled.
+* Most operations will not change the contents of SR.
+* 28: BL, Block Interrupts
+* 29: RB, Encodes the ISR register bank.
+** Set when interrupt occurs.
+** Cleared when interrupt returns.
+* 30: MD, User/Supervisor.
+* 31: JQ, Reserved for possible 64-bit extension.
 
 Instruction Space:
 * 0xxx .. Exxx: 16-bit
@@ -14,6 +59,109 @@ Instruction Space:
 * FExx .. FFxx: 64-bit (Reserved)
 
 Except where noted otherwise, the 16-bit instruction forms are limited to the first 16 registers.
+
+
+=== Interrupts ===
+
+
+On an interrupt:
+* The registers will be swapped with their shadow-register counterparts.
+* SR.RB, SR.BL, and SR.MD will be set.
+* The status code for the interrupt will be loaded into EXSR.
+* An displacement will be added to VBR and the result will be loaded into PC.
+
+VBR Displacements:
+* VBR+0x00: Reset Vector
+* VBR+0x08: General Fault
+* VBR+0x10: IRQ, Hardware Interrupt, or TRAP instruction
+* VBR+0x18: Reserved for MMU (Page Fault).
+
+EXSR Codes:
+* Holds a numeric status code for the exception.
+* Bits 15..12:
+** 0x8: General Fault
+** 0xC: IRQ or Software Interrupt
+* General Faults:
+** 0x8000: Invalid Address
+** 0x8001: Invalid Read (Address lacks read access)
+** 0x8002: Invalid Write (Address lacks write access)
+** 0x8003: Invalid Execute (Address lacks execute access)
+** 0x8004: BREAK instruction used.
+** 0x8005: Invalid use of a SLEEP instruction.
+* Interrupts:
+** 0xC000: General Interrupt
+** 0xC001: Interval Timer
+** 0xC002: Debug UART
+** 0xC003: SPI Interrupt
+** 0xC08x: TRAP #x
+
+
+Shadow Registers:
+* S0..S15: R0B..R7B, C0B..C7B
+* S16..S31: R16B..R23B, C16B..C23B
+* The main and shadow registers will be swapped during an interrupt.
+** R0..R7 swapped with R0B..R7B
+** C0..C7 swapped with C0B..C7B, where Cn!=C3
+*** C0B: SPC
+*** C1B: SLR
+*** C2B: SSR
+*** C3B: SSP (Shadow R15/SP)
+*** C4B: SDL
+*** C5B: SDH
+*** C6B: SGB
+*** C7B: STB
+** R15 will be swapped with C3B.
+** Registers will not be swapped if SR.RB is set upon entering an interrupt.
+*** Registers will swap and SR.RB will be clear upon returning from an interrupt.
+
+
+=== Addressing Modes ===
+
+Addressing Modes (Real):
+* (Rn), Register used as an address.
+* (Rn, DLR), Register used with scaled Displacement Register.
+** MOV.x, Scale is size of base type.
+* (PC, DLR), PC used with scaled Displacement Register.
+* (DLR), Direct/Absolute Address
+* (PC, Disp8s), PC with scaled 8-bit displacement.
+* (SP, Disp4u), SP with scaled 4-bit displacement.
+* (PC, DLR_i4), PC used with scaled Displacement.
+** The displacement is encoded as ((DLR SHL 4)|Imm4u).
+
+Displacement Scale:
+* MOV.x will depend on the base register:
+** If using a GPR, will be scaled based on the size of the type.
+** If using PC, a scale of 1 is used for MOV.x forms.
+** GBR and TBR, will be scaled using the size of the base type.
+* Branches will use a scale of 2.
+* LEA.x will always be scaled by the size of the base type.
+
+Addressing Modes (Synthetic):
+* (Rn, Ri)
+* (Rn, Disp9s)
+** 24xx_OOnm
+* (Rn, Disp13s)
+** Axxx_OOnm
+* (Rn, Disp17s)
+** Axxx_OOnx
+* (PC, Disp17s)
+** Axxx_OOnx
+* (PC, Disp25s)
+** Axxx_26xx_OOnx
+* (Abs16)
+** 24xx_26xx_OOnO
+** Axxx_OOnx
+* (Abs32)
+** 24xx_26xx_26xx_26xx_OOnO
+** Axxx_26xx_26xx_OOnx
+* (GBR, DLR), GBR used with scaled Displacement Register.
+* (TBR, DLR), TBR used with scaled Displacement Register.
+
+For PC relative addresses, the address will be calculated relative to the start of the following instruction.
+
+Architectural memory access will be unaligned for types less than or equal to 32 bits. Types larger than 32-bits may have an implied 32-bit alignment. 
+
+Integer values will be little endian two's complement.
 
 
 === 16-bit Instruction Forms ===
@@ -171,10 +319,10 @@ Instruction Space
 ** 32n9 PUSH	Cn					//C16..C31
 ** 32nA POP		Rn					//R16..R31
 ** 32nB POP		Cn					//C16..C31
-** 32nC -
-** 32nD -
-** 32nE -
-** 32nF -
+** 32nC MOV		Rn, DLR				//R16..R31
+** 32nD MOV		DLR, Rn				//R16..R31
+** 32nE MOV		Cn, DLR				//C16..C31
+** 32nF MOV		DLR, Cn				//C16..C31
 
 ** 33n0	NOT		Rn					//Rn=~Rn
 ** 33n1	NEG		Rn					//Rn=(~Rn)+1
@@ -190,8 +338,8 @@ Instruction Space
 ** 33nB ADD		Cn, DLR				//DLR=DLR+Cn
 ** 33nC -
 ** 33nD -
-** 33nE -
-** 33nF -
+** 33nE MOV		Cn, DLR				//C0..C15
+** 33nF MOV		DLR, Cn				//C0..C15
 
 ** 34n0 SHLL1	Rn					//Rn=Rn SHL 1
 ** 34n1 SHLL2	Rn					//Rn=Rn SHL 2
@@ -278,7 +426,6 @@ Instruction Space
 ** 38nE CMPQGE	DLR, Rn				//Signed (Rn GE DLR)
 ** 38nF -
 
-** 38zz -
 ** 39zz -
 ** 3Azz -
 ** 3Bzz -
@@ -398,7 +545,7 @@ Instruction Space
 
 Notation:
 * e: qnmi
-** q=Quadword Operation
+** q=Quadword/Alternate Operation
 *** Selects between MOV.L and MOVU.L
 *** Selects between MOVU.B and MOV.Q
 *** Selects between CMPxx and CMPQxx
@@ -410,65 +557,75 @@ Notation:
 * G/g: 1nmi / 0nmi
 * H/h: 1nii / 0nii
 
+Major Ranges
+* F0zz_zzzz (Basic Instructions, Mirror 16-bit space)
+
+* F8zz_zzzz (Some Imm16 Instructions)
+
+* FCzz_zzzz (48-bit)
+* FDzz_zzzz (48-bit)
+* FEzz_zzzz (Reserved)
+* FFzz_zzzz (Reserved)
+
 Instruction Blocks:
 
 * F0zz_0zzz
 ** F0gd_00nm  MOV.B		Rm, (Rn, disp5)		//Q=0
 ** F0gd_01nm  MOV.W		Rm, (Rn, disp5)		//Q=0
 ** F0gd_02nm  MOV.L		Rm, (Rn, disp5)		//Q=0
-** F0gd_03nm  MOVU.B	(Rm, disp5), Rn		//Q=0
-** F0Gd_03nm  MOV.Q		Rm, (Rn, disp5)		//Q=1
+** F0gd_03nm  MOV.Q		Rm, (Rn, disp5)		//Q=0
 ** F0go_04nm  MOV.B		Rm, (Rn, Ro)		//Q=0
 ** F0go_05nm  MOV.W		Rm, (Rn, Ro)		//Q=0
 ** F0go_06nm  MOV.L		Rm, (Rn, Ro)		//Q=0
-** F0go_07nm  MOVU.B	(Rm, Ro), Rn		//Q=0
-** F0Go_07nm  MOV.Q		Rm, (Rn, Ro)		//Q=1
+** F0go_07nm  MOV.Q		Rm, (Rn, Ro)		//Q=0
 ** F0gd_08nm  MOV.B		(Rm, disp5), Rn		//Q=0
+** F0Gd_08nm  MOVU.B	(Rm, disp5), Rn		//Q=1
 ** F0gd_09nm  MOV.W		(Rm, disp5), Rn		//Q=0
+** F0Gd_09nm  MOVU.W	(Rm, disp5), Rn		//Q=1
 ** F0gd_0Anm  MOV.L		(Rm, disp5), Rn		//Q=0
 ** F0Gd_0Anm  MOVU.L	(Rm, disp5), Rn		//Q=1
-** F0gd_0Bnm  MOVU.W	(Rm, disp5), Rn		//Q=0
-** F0Gd_0Bnm  MOV.Q		(Rm, disp5), Rn		//Q=1
+** F0gd_0Bnm  MOV.Q		(Rm, disp5), Rn		//Q=0
 ** F0go_0Cnm  MOV.B		(Rm, Ro), Rn		//Q=0
+** F0Go_0Cnm  MOVU.B	(Rm, Ro), Rn		//Q=1
 ** F0go_0Dnm  MOV.W		(Rm, Ro), Rn		//Q=0
+** F0Go_0Dnm  MOVU.W	(Rm, Ro), Rn		//Q=1
 ** F0go_0Enm  MOV.L		(Rm, Ro), Rn		//Q=0
 ** F0Go_0Enm  MOVU.L	(Rm, Ro), Rn		//Q=1
-** F0go_0Fnm  MOVU.W	(Rm, Ro), Rn		//Q=0
-** F0Go_0Fnm  MOV.Q		(Rm, Ro), Rn		//Q=1
+** F0go_0Fnm  MOV.Q		(Rm, Ro), Rn		//Q=0
 
 * F0zz_1zzz
-** F0eo_10nm  ADD		Rm, Ro, Rn				//Rn=Rm+Ro
-** F0eo_11nm  SUB		Rm, Ro, Rn				//Rn=Rm-Ro
-** F0eo_12nm  MUL		Rm, Ro, Rn				//Rn=Rm*Ro
+** F0eo_10nm  ADD		Rm, Ro, Rn				//Rn=Rm+Ro, Q=0
+** F0eo_11nm  SUB		Rm, Ro, Rn				//Rn=Rm-Ro, Q=0
+** F0eo_12nm  MUL		Rm, Ro, Rn				//Rn=Rm*Ro, Q=0
 ** F0eo_13nm  -
 ** F0eo_14nm  -
-** F0eo_15nm  AND		Rm, Ro, Rn
-** F0eo_16nm  OR		Rm, Ro, Rn
-** F0eo_17nm  XOR		Rm, Ro, Rn
+** F0eo_15nm  AND		Rm, Ro, Rn				//Rn=Rm AND Ro, Q=0
+** F0eo_16nm  OR		Rm, Ro, Rn				//Rn=Rm OR  Ro, Q=0
+** F0eo_17nm  XOR		Rm, Ro, Rn				//Rn=Rm XOR Ro, Q=0
 
 ** F0ez_18nm
 *** F0e0_18nm  MOV.B	Rm, (Rn)
 *** F0e1_18nm  MOV.W	Rm, (Rn)
 *** F0e2_18nm  MOV.L	Rm, (Rn)
-*** F0e3_18nm  MOVU.B	(Rm), Rn			//Q=0
-*** F0e3_18nm  MOV.Q	Rm, (Rn)			//Q=1
-*** F0e4_18nm  MOV.B	Rm, (Rn, DLR)		//Use DLR as Scaled Index
+*** F0e3_18nm  MOV.Q	Rm, (Rn)
+*** F0e4_18nm  MOV.B	Rm, (Rn, DLR)
 *** F0e5_18nm  MOV.W	Rm, (Rn, DLR)
 *** F0e6_18nm  MOV.L	Rm, (Rn, DLR)
-*** F0e7_18nm  MOVU.B	(Rm, DLR), Rn		//Q=0
-*** F0e6_18nm  MOV.Q	Rm, (Rn, DLR)		//Q=1
-*** F0e8_18nm  MOV.B	(Rm), Rn
-*** F0e9_18nm  MOV.W	(Rm), Rn
+*** F0e7_18nm  MOV.Q	Rm, (Rn, DLR)
+*** F0e8_18nm  MOV.B	(Rm), Rn			//Q=0
+*** F0e8_18nm  MOVU.B	(Rm), Rn			//Q=1
+*** F0e9_18nm  MOV.W	(Rm), Rn			//Q=0
+*** F0e9_18nm  MOVU.W	(Rm), Rn			//Q=1
 *** F0eA_18nm  MOV.L	(Rm), Rn			//Q=0
 *** F0eA_18nm  MOVU.L	(Rm), Rn			//Q=1
-*** F0eB_18nm  MOVU.W	(Rm), Rn			//Q=0
-*** F0eB_18nm  MOV.Q	(Rm), Rn			//Q=1
-*** F0eC_18nm  MOV.B	(Rm, DLR), Rn
-*** F0eD_18nm  MOV.W	(Rm, DLR), Rn
+*** F0eB_18nm  MOV.Q	(Rm), Rn			//Q=0
+*** F0eC_18nm  MOV.B	(Rm, DLR), Rn		//Q=0
+*** F0eC_18nm  MOVU.B	(Rm, DLR), Rn		//Q=1
+*** F0eD_18nm  MOV.W	(Rm, DLR), Rn		//Q=0
+*** F0eD_18nm  MOVU.W	(Rm, DLR), Rn		//Q=1
 *** F0eE_18nm  MOV.L	(Rm, DLR), Rn		//Q=0
 *** F0eE_18nm  MOVU.L	(Rm, DLR), Rn		//Q=1
-*** F0eF_18nm  MOVU.W	(Rm, DLR), Rn		//Q=0
-*** F0eF_18nm  MOV.Q	(Rm, DLR), Rn		//Q=1
+*** F0eF_18nm  MOV.Q	(Rm, DLR), Rn		//Q=0
 
 ** F0ez_19nm
 *** F0e0_19nm ADD		Rm, Rn				//Rn=Rn+Rm
@@ -492,10 +649,30 @@ Instruction Blocks:
 ** F0ez_1Bnm  -
 
 ** F0ez_1Cnm
+*** F0e0_1Cnm -
+*** F0e1_1Cnm -
+*** F0e2_1Cnm -
+*** F0e3_1Cnm -
+*** F0e4_1Cnm -
+*** F0e5_1Cnm -
+*** F0e6_1Cnm SHAD		Rm, Rn				//Barrel Shift, Arithmetic
+*** F0e7_1Cnm SHLD		Rm, Rn				//Barrel Shift, Logical
+*** F0e8_1Cnm -
+*** F0e9_1Cnm -
 *** F0eA_1Cnm MOV		Rm, Sn				//Cn=Rm
 *** F0eB_1Cnm MOV		Sm, Rn				//Rn=Cm
+*** F0eC_1Cnm -
+*** F0eD_1Cnm -
+*** F0eE_1Cnm -
+*** F0eF_1Cnm -
 
-** F0ez_1Dnm  -
+** F0ez_1Dnm
+*** F0e8_1Dnm  ADD		Rm, DLR, Rn
+*** F0e9_1Dnm  SUB		Rm, DLR, Rn
+*** F0eA_1Dnm  AND		Rm, DLR, Rn
+*** F0eB_1Dnm  OR		Rm, DLR, Rn
+*** F0eC_1Dnm  XOR		Rm, DLR, Rn
+
 ** F0ez_1Enm  -
 ** F0ez_1Fnm  -
 
@@ -512,10 +689,10 @@ Instruction Blocks:
 ** F0en_29dd  MOV.Q		Rn, (SP, disp8u)	//Stack-Relative Store
 ** F0en_2Add  MOV.L		(SP, disp8u), Rn	//Stack-Relative Load
 ** F0en_2Bdd  MOV.Q		(SP, disp8u), Rn	//Stack-Relative Load
-** F0en_2Cjj  CMPEQ		#imm8u, Rn			//Rn==Imm4, Zero Extend
-** F0en_2Djj  CMPEQ		#imm8n, Rn			//Rn==Imm4, One Extend
-** F0en_2Ejj  CMPGT		#imm8u, Rn			//Rn==Imm4, Zero Extend
-** F0en_2Fjj  CMPGE		#imm8u, Rn			//Rn==Imm4, Zero Extend
+** F0en_2Cjj  CMPEQ		#imm8u, Rn			//Rn==Imm8, Zero Extend
+** F0en_2Djj  CMPEQ		#imm8n, Rn			//Rn==Imm8, One Extend
+** F0en_2Ejj  CMPGT		#imm8u, Rn			//Rn==Imm8, Zero Extend
+** F0en_2Fjj  CMPGE		#imm8u, Rn			//Rn==Imm8, Zero Extend
 
 ** F0en_40dd ? MOV.B		Rn, (PC, DLR_i8)	//
 ** F0en_41dd ? MOV.W		Rn, (PC, DLR_i8)	//
@@ -541,25 +718,26 @@ Instruction Blocks:
 * F5zz_zzzz -
 * F6zz_zzzz -
 * F7zz_zzzz -
-* F8zz_zzzz -
 
-* F9nz_iiii
-** F90n_iiii  MOVZ		#imm16u, Rn		//R0..R15, Zero Extend
-** F91n_iiii  MOVZ		#imm16u, Rn		//R16..R31, Zero Extend
-** F92n_iiii  MOVN		#imm16u, Rn		//R0..R15, One Extend
-** F93n_iiii  MOVN		#imm16u, Rn		//R16..R31, One Extend
-** F94n_iiii  ADD		#imm16s, Rn		//R0..R15
-** F95n_iiii  ADD		#imm16s, Rn		//R16..R31
-** F96n_iiii  LDISH		#imm16u, Rn		//R0..R15
-** F97n_iiii  LDISH		#imm16u, Rn		//R16..R31
-** F98n_iiii  -
-** F99n_iiii  -
-** F9An_iiii  -
-** F9Bn_iiii  -
-** F9Cn_iiii  -
-** F9Dn_iiii  -
-** F9En_iiii  -
-** F9Fn_iiii  -
+* F8nz_iiii
+** F80n_iiii  MOVZ		#imm16u, Rn		//R0..R15, Zero Extend
+** F81n_iiii  MOVZ		#imm16u, Rn		//R16..R31, Zero Extend
+** F82n_iiii  MOVN		#imm16n, Rn		//R0..R15, One Extend
+** F83n_iiii  MOVN		#imm16n, Rn		//R16..R31, One Extend
+** F84n_iiii  ADD		#imm16s, Rn		//R0..R15
+** F85n_iiii  ADD		#imm16s, Rn		//R16..R31
+** F86n_iiii  LDISH16	#imm16u, Rn		//R0..R15
+** F87n_iiii  LDISH16	#imm16u, Rn		//R16..R31
+** F88n_iiii  -
+** F89n_iiii  -
+** F8An_iiii  -
+** F8Bn_iiii  -
+** F8Cn_iiii  -
+** F8Dn_iiii  -
+** F8En_iiii  -
+** F8Fn_iiii  -
+
+* F9zz_zzzz  (Extended FPU Block)
 
 * FAjj_jjjj	 LDIZ	#imm24u, DLR		//Zero Extend
 * FBjj_jjjj	 LDIN	#imm24u, DLR		//One Extend
@@ -572,8 +750,8 @@ Instruction Blocks:
 * FC22_dddd_dddd  BT		(PC, disp32s)
 * FC23_dddd_dddd  BF		(PC, disp32s)
 * FC24_jjjj_jjjj  LDIZ		#imm32u, DLR	//zero extend to 64 bits
-* FC25_jjjj_jjjj  LDIN		#imm32u, DLR	//sign extend to 64 bits
-* FC26_jjjj_jjjj  LDISH		#imm32u, DLR	//sign extend to 64 bits
+* FC25_jjjj_jjjj  LDIN		#imm32n, DLR	//one extend to 64 bits
+* FC26_jjjj_jjjj  LDISH32	#imm32u, DLR	//Load/Shift
 
 * FCCn_iiii_iiii  ADD		#imm32s, Rn		//R0..R15
 * FDCn_iiii_iiii  ADD		#imm32s, Rn		//R16..R31
@@ -581,3 +759,6 @@ Instruction Blocks:
 * FDDn_jjjj_jjjj  LDISH32	#imm32u, Rn		//R16..R31
 * FCEn_iiii_iiii  MOV		#imm32s, Rn		//R0..R15
 * FDEn_iiii_iiii  MOV		#imm32s, Rn		//R16..R31 
+
+Note that 32 bit immediates and displacements will be encoded in low-high order such that the value in-memory has the proper little-endian byte ordering.
+
