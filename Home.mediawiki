@@ -8,6 +8,8 @@ BtSR1 ISA
 
 BJX2 ISA
 * [[BJX2 ISA|BJX2 Instruction Set]]
+* [[BJX2_ABI|BJX2 C ABI]]
+* [[BJX2_IsaDesc|BJX2 Instruction Descriptions]]
 
 
 BtSR1 or BSR1, is intended as a small/simple ISA for microcontroller like use-cases.
