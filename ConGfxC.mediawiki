@@ -81,6 +81,8 @@ Encodes an 8x8 4:2:0 Color Cell (128 or 256 bit):
 * ClrTag=11: Reserved
 
 
+==== Format (2.0): YUV 4:2:0 (128 bit) ====
+
 Format (2.0): YUV 4:2:0 (128 bit):
 * (127:64): 8x8x1 Luma (Y)
 * ( 63:48): 4x4x1 Chroma (U)
@@ -92,6 +94,9 @@ Format (2.0): YUV 4:2:0 (128 bit):
 **  CuA(11: 8)
 **  CvB( 7: 4)
 **  CvA( 3: 0)
+
+
+==== Format (2.2): YUV 4:2:0 (256 bit) ====
 
 Format (2.2): Color Tag 2: YUV 4:2:0 (256 bit):
 * (255:128) = Y Pixel Bits (As 4x4x2 Sub-Blocks)
@@ -113,6 +118,8 @@ Extended Graphics Cell
 ** 11: 8x8, 4x4 Sub-Cell (15-bit YUV)
 
 
+==== Format (3.0): 6-bpp Bitmap Cells ====
+
 Format (3.0): 6-bpp Bitmap Cells (128 bit):
 * CellMode=11, ClrTag=00/01
 ** CellModeB = 00
@@ -123,6 +130,8 @@ Format (3.0): 6-bpp Bitmap Cells (128 bit):
 ** (127:120), (95:88) = Currently Ignored
 
 
+==== Format (3.1): 6-bpp Bitmap 2x2 Cells ====
+
 Format (3.1): 6-bpp Bitmap 2x2 Cells (256 bit):
 * CellModeB = 01 (Possible?)
 * Divided into 2x2-pixel sub-blocks.
@@ -130,6 +139,8 @@ Format (3.1): 6-bpp Bitmap 2x2 Cells (256 bit):
 * Bits 23:0 of each DWORD contains the color endpoints (4x 6-bits).
 * Bits 29:24 contain the pattern (2x 3-bits).
 
+
+==== Format (3.3): 4x4 Sub-Cell (256 bit) ====
 
 Format (3.3): 4x4 Sub-Cell (256 bit):
 * CellMode = 11
