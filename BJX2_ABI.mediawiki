@@ -110,6 +110,20 @@ In the case of an MI class, each superclass will have its own VTable pointer ind
 (Change): Assume only SI case exists for now. The C++ (subset) impl in BGBCC probably wont support MI.
 
 
+VTable Layout:
+* Pointer 0: ClassInfo Pointer
+* Pointer 1: Displacement from start of the base object
+* Pointer 2: Displacement from the base object to the first interface pointer.
+* Pointer 3: Reserved
+* Pointer 4: Index of first virtual method for class.
+
+The structure for an Interface VTable will match that of a class VTable, but will give a list of methods matching the layout for the Interface. These will generally be duplicates for those given in the main class.
+
+The 'this' passed to a called interface method will be adjusted by the caller to point to the base-class.
+
+Dynamic Classes will have a pointer to the dynamic storage of the object. This will be located at the start of the data area for the first class in the heirarchy to be marked as dynamic.
+
+
 
 === Name Mangling ===
 
