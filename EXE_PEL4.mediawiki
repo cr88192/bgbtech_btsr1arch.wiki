@@ -3,9 +3,13 @@ PEL4: LZ compressed PE/COFF
 Overview:
 * Omits the MZ header or stub.
 * Uses the magic "PEL4" rather than "PE\0\0"
+** If the normal magic is used, it is interpreted as uncompressed PE/COFF.
 * The first 1kB is stored in an uncompressed form.
 * The remainder of the image is compressed using an LZ4 variant.
 ** This is done in terms of 1kB blocks.
+* Assumes that RVA and uncompressed offsets are equivalent for resident sections.
+** The ".bss" is an partial exception to this rule.
+*** The ".bss" section may overlap other non-resident sections.
 
 
 === LZ Encoding ===
