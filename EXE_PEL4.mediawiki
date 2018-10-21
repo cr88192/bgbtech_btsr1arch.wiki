@@ -2,11 +2,13 @@ PEL4: LZ compressed PE/COFF
 
 Overview:
 * Omits the MZ header or stub.
-* Uses the magic "PEL4" rather than "PE\0\0"
-** If the normal magic is used, it is interpreted as uncompressed PE/COFF.
-* The first 1kB is stored in an uncompressed form.
-* The remainder of the image is compressed using an LZ4 variant.
-** This is done in terms of 1kB blocks.
+** An MZ header may be present, but is not allowed if PEL4 is used.
+** An MZ stub will be present for conventional PE/COFF.
+* PEL4 uses the magic "PEL4" rather than "PE\0\0"
+** If the normal "PE" magic is used, it is interpreted as uncompressed PE/COFF.
+** The first 1kB is stored in an uncompressed form.
+** The remainder of the image is compressed using an LZ4 variant.
+*** This is done in terms of 1kB blocks.
 * Assumes that RVA and uncompressed offsets are equivalent for resident sections.
 ** The ".bss" is an partial exception to this rule.
 *** The ".bss" section may overlap other non-resident sections.
@@ -97,40 +99,40 @@ struct PeMainHeader
     DWORD mSizeOfHeapReserve;           //0068: (NOMMU?)
     DWORD mSizeOfHeapCommit;            //006C: (NOMMU?)
     DWORD mLoaderFlags;                 //0070: (Reserved, 0)
-    DWORD mNumberOfRvaAndSizes;         //0074:
+    DWORD mNumberOfRvaAndSizes;         //0074: Number of Data Directory Entries
 
 //00B8: Data Directories
-    DWORD rvaExportTable;               //0078:
+    DWORD rvaExportTable;               //0078: Export Table
     DWORD szExportTable;                //007C:
-    DWORD rvaImportTable;               //0080:
+    DWORD rvaImportTable;               //0080: Import Table
     DWORD szImportTable;                //0084:
-    DWORD rvaResourceTable;             //0088:
+    DWORD rvaResourceTable;             //0088: Resource Table
     DWORD szResourceTable;              //008C:
-    DWORD rvaExceptionTable;            //0090:
+    DWORD rvaExceptionTable;            //0090: Exception Table
     DWORD szExceptionTable;             //0094:
-    DWORD rvaCertTable;                 //0098:
+    DWORD rvaCertTable;                 //0098: Certificate Table
     DWORD szCertTable;                  //009C:
-    DWORD rvaBaseRelocTable;            //00A0:
+    DWORD rvaBaseRelocTable;            //00A0: Base Relocations
     DWORD szBaseRelocTable;             //00A4:
-    DWORD rvaDebugData;                 //00A8:
+    DWORD rvaDebugData;                 //00A8: Debug Data
     DWORD szDebugData;                  //00AC:
-    DWORD rvaArchData;                  //00B0:
+    DWORD rvaArchData;                  //00B0: Arch Data
     DWORD szArchData;                   //00B4:
-    DWORD rvaGlobalPtr;                 //00B8:
+    DWORD rvaGlobalPtr;                 //00B8: Global Pointer (BJX2: PBO)
     DWORD szGlobalPtr;                  //00BC:
-    DWORD rvaTlsTable;                  //00C0:
+    DWORD rvaTlsTable;                  //00C0: TLS Table
     DWORD szTlsTable;                   //00C4:
-    DWORD rvaLoadConfigTable;           //00C8:
+    DWORD rvaLoadConfigTable;           //00C8: ?
     DWORD szLoadConfigTable;            //00CC:
-    DWORD rvaBoundImportTable;          //00D0:
+    DWORD rvaBoundImportTable;          //00D0: ?
     DWORD szBoundImportTable;           //00D4:
-    DWORD rvaImportAddressTable;        //00D8:
+    DWORD rvaImportAddressTable;        //00D8: Import Address Table
     DWORD szImportAddressTable;         //00DC:
-    DWORD rvaDelayImportTable;          //00E0:
+    DWORD rvaDelayImportTable;          //00E0: Delay Import Table
     DWORD szDelayImportTable;           //00E4:
-    DWORD rvaClrHeader;                 //00E8:
+    DWORD rvaClrHeader;                 //00E8: CLR/VM Header
     DWORD szClrHeader;                  //00EC:
-    DWORD rvaResvTable;                 //00F0:
+    DWORD rvaResvTable;                 //00F0: Reserved
     DWORD szResvTable;                  //00F4:
 //00F8:End of Header
 };
@@ -294,7 +296,7 @@ TLS Index:
 * This will be replaced by the TBR relative offset of the corresponding variable.
 
 
-=== Exports ===
+=== Exports Table ===
 
 This is located within the '.edata' section, and referenced via the optional header.
 
@@ -332,7 +334,7 @@ ExportNamePointerTable and ExportOrdinalTable
 * ExportOrdinalTable maps these names to ordinal indices.
 
 
-=== Imports ===
+=== Imports Table ===
 
 This is located within the '.idata' section, and referenced via the optional header.
 
@@ -418,3 +420,143 @@ Directly following the function, there will be one of:
 
 If no exception handler is present, the function will be unwound following the pattern given in the epilog sequence. Otherwise, control will be transferred to the exception handler. The exception handler then will be responsible any dispatching or unwinding.
 
+
+=== Global Pointer ===
+
+In BJX2 PBO Mode, this will encode the base address (generally to the start of the ".data" section or similar), used as the base address for GBR. The size will encode the combined length of these sections in this case.
+
+Using this entry in this way will indicate that the image is intended to operate in PBO Mode, otherwise these entries will be set to zero.
+
+
+=== CLR / VM Header ===
+
+Traditionally used for the CLR.
+
+May be used for other VMs which also use PE/COFF.
+This section will begin with a FOURCC or similar indicating the VM image type.
+
+Note that the VM will be itself responsible for launching itself as an interpreter for appropriate images. The use of this header is, as such, VM specific.
+
+
+=== Resources and RWAD ===
+
+May be either a traditional Windows Resource Format or RWAD.
+
+<pre>
+struct PeResourceHeader
+{
+    DWORD mFlags;                       //00 Flags
+    DWORD mDateTime;                    //04, Data/Time Compiled
+    WORD  mMajorVersion;                //08, Major Version (User Defined)
+    WORD  mMinorVersion;                //0A, Minor Version (User Defined)
+    WORD  mNumNamedEntries;             //0C, Number of Named Entries
+    WORD  mNumIdEntries;                //0E, Number of ID Numbered Entries
+};
+
+struct PeResourceDirEntry
+{
+    DWORD mNameOrID;                    //Name or ID Number
+    DWORD ofsData;                      //Offset of Data or Subdirectory
+};
+
+struct PeResourceDataEntry
+{
+    DWORD rvaData;                      //RVA of Data
+    DWORD szData;                       //Size of Data
+    DWORD mCodepage;                    //Codepage or Encoding for Data
+    DWORD mResv;                        //Reserved
+};
+</pre>
+
+Data Offsets are relative to the start of the resource section.
+The high order bits are special and used for tags.
+* If ofsData has bit 31 set, it is a directory.
+** Otherwise, it is a data entry.
+
+Named entries use offsets to length-prefixed UCS-2 strings.
+
+The directory entries will directly follow the header, and will be stored sorted by ID or by Name.
+
+
+ID numbers between 0x20000000 and 0x7F000000 will be interpreted as FOURCC values, in which case all characters will be required to be in printable ASCII range.
+
+
+==== RWAD ====
+
+RWAD will use the above resource headers to daisy-chain a WAD variant.
+
+<pre>
+struct PeRsrcRWadInlineHeader
+{
+    DWORD mFlags;                       //00, Flags
+    DWORD mDateTime;                    //04, Data/Time Compiled
+    DWORD fccMagic;                     //08, 'RWAD'
+    DWORD mMagicZero;                   //0C, Magic (Set to 0)
+    DWORD rvaDir;                       //10, RVA of Directory
+    DWORD szDir;                        //14, Size of Directory
+    DWORD rvaTypes;                     //18, RVA of Types
+    DWORD szTypes;                      //1C, Size of Types
+};
+
+struct PeRsrcRWadEntry
+{
+    DWORD rvaData;                      //RVA of Lump Data
+    DWORD dszData;                      //Uncompressed Size of Lump Data
+    DWORD cszData;                      //Compressed Size of Lump Data
+    BYTE  mType;                        //Lump Type
+    BYTE  mMethod;                      //Lump Compression Method
+    WORD  mFlags;                       //Lump Flags
+    BYTE  mName[16];                    //Name of Lump
+};
+</pre>
+
+There will be one of several ways to encode an RWAD Image:
+* As a hybrid RWAD/Resource Image
+* As a direct RWAD image via the Inline Header
+
+An Hybrid RWAD will consist of a resource entry with an RWAD ID, and the Data Entry will define the RWAD directory. These will be present in the top-level Resource directory. The RWAD structure will be superficially similar to that of a heirarchical filesystem.
+
+The RWAD ID's will be FOURCC's with defined names:
+* 'RWAD' (0x44415752): RWAD Directory.
+* 'RWAZ' (0x5A415752): RWAD Lump Types
+
+The 'RWAZ' Entry will be shared, consisting of a table of up to 256 entry types.
+* Each entry type is given as a FOURCC.
+** These nominally correspond to a file extension.
+** Extensions with fewer than 4 characters are padded with spaces.
+** Extensions encoded via this mechanism will be limited to 4 characters.
+* Unused entries are filled with zeroes.
+
+The 'RWAD' Entry will give the directoy was a series of RWAD directoy entries.
+
+mFlags:
+* Reserved for Now.
+
+mType:
+* 0: Generic File (Inline Name)
+** Will use an explicit file extension if needed.
+* 1: Directory
+** Points to an array of RWAD directory entries.
+* 2: Generic File (RVA Name)
+* 3: Directory (RVA Name)
+* 4-31: Special, Reserved
+* 32-255: Will refer to a table of known file types/extensions.
+** The lump name will not include a file extension.
+
+mMethod:
+* 0: Store
+* 4: LZ4
+* 8: Deflate
+* 9: Deflate64
+* 10: BTLZH
+
+mName:
+* Conventionally stored as ASCII or UTF-8 and padded with zeroes.
+* Nominally stored as lower-case, case sensitive.
+* Names longer than the 16 char limit may be escaped.
+** The name will hold an RVA in the first 4 bytes.
+* File-like lumps will typically omit the use of file extensions.
+** If the type is 0, the extension will be encoded explicitly.
+* This field may also be used to hold a GUID.
+** The use of a name or GUID is context dependent.
+** An inline (UTF-8) name may not be used if it matches a valid GUID.
