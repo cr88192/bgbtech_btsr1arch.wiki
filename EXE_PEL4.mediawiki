@@ -1,3 +1,9 @@
+General:
+* This is a spec for the Testkern PE/COFF and PEL4 variants.
+
+
+== PEL4 ==
+
 PEL4: LZ compressed PE/COFF
 
 Overview:
@@ -12,6 +18,10 @@ Overview:
 * Assumes that RVA and uncompressed offsets are equivalent for resident sections.
 ** The ".bss" is an partial exception to this rule.
 *** The ".bss" section may overlap other non-resident sections.
+
+The LZ encoding is applied at the image level, and as such the image is unpacked prior to subsequent initialization. The PE headers are kept in an uncompressed form so that a loader can know where things need to go in memory without needing to unpack into a secondary intermediate buffer.
+
+Once unpacked, a PEL4 image is otherwise an ordinaty PE image.
 
 
 === LZ Encoding ===
@@ -54,9 +64,31 @@ Note that each block is to be handled separately, and as such a run of literal b
 A 1 byte tolerance is allowed because it may not be possible in all cases to end the run exactly on a block edge.
 
 
-=== PE Header ===
+== PE Main Headers ==
 
 <pre>
+struct PeMzHeader
+{
+//0000: MZ Header
+    WORD  mMagicMz;                     //0000: 'MZ'
+    WORD  mResv0;                       //0002: Reserved (0)
+    DWORD mResv1;                       //0004: Reserved (0)
+    DWORD mResv2;                       //0008: Reserved (0)
+    DWORD mResv3;                       //000C: Reserved (0)
+    DWORD mResv4;                       //0010: Reserved (0)
+    DWORD mResv5;                       //0014: Reserved (0)
+    DWORD mResv6;                       //0018: Reserved (0)
+    DWORD mResv7;                       //001C: Reserved (0)
+    DWORD mResv8;                       //0020: Reserved (0)
+    DWORD mResv9;                       //0024: Reserved (0)
+    DWORD mResv10;                      //0028: Reserved (0)
+    DWORD mResv11;                      //002C: Reserved (0)
+    DWORD mResv12;                      //0030: Reserved (0)
+    DWORD mResv13;                      //0034: Reserved (0)
+    DWORD mResv14;                      //0038: Reserved (0)
+    DWORD lfaNew;                       //003C: Address of PE header
+};
+
 struct PeMainHeader
 {
 //0000: PE/COFF Header
@@ -101,7 +133,7 @@ struct PeMainHeader
     DWORD mLoaderFlags;                 //0070: (Reserved, 0)
     DWORD mNumberOfRvaAndSizes;         //0074: Number of Data Directory Entries
 
-//00B8: Data Directories
+//0078: Data Directories
     DWORD rvaExportTable;               //0078: Export Table
     DWORD szExportTable;                //007C:
     DWORD rvaImportTable;               //0080: Import Table
@@ -140,7 +172,7 @@ struct PeMainHeader
 
 struct PeMainHeader64
 {
-//0040: PE/COFF Header
+//0000: PE/COFF Header
     DWORD mMagicPe;                     //0000: PE\0\0 or 0x00004550
     WORD  mMachine;                     //0004:
     WORD  mNumberOfSections;            //0006:
@@ -150,7 +182,7 @@ struct PeMainHeader64
     WORD  mSizeOfOptionalHeader;        //0014: Size of rest of header.
     WORD  mCharacteristics;             //0016:
 
-//0058: Optional Header
+//0018: Optional Header
     WORD  mMagic;                       //0018: 0x020b=PE32+
     BYTE  mMajorLinkerVersion;          //001A: (Ignore)
     BYTE  mMinorLinkerVersion;          //001B: (Ignore)
@@ -181,7 +213,7 @@ struct PeMainHeader64
     DWORD mLoaderFlags;                 //0080: (Reserved, 0)
     DWORD mNumberOfRvaAndSizes;         //0084:
 
-//00B8: Data Directories
+//0088: Data Directories
     DWORD rvaExportTable;               //0088:
     DWORD szExportTable;                //008C:
     DWORD rvaImportTable;               //0090:
@@ -232,24 +264,69 @@ Machine:
 * BJX2-32:  0xB232 (Resv)
 * BJX2-64:  0xB264
 
-The main header is followed by sections.
+The Image starts with an 'MZ' header for traditional PE/COFF.
+
+This header is unused and the image will begin directly at the 'PE' header in Testkern PE and PEL4 images.
+
+
+=== Section Headers ===
+
+The main PE header are followed by section headers.
 
 <pre>
 struct PeSectionHeader
 {
-    BYTE  mName[8];                     //0000
-    DWORD mVirtualSize;                 //0008
-    DWORD mVirtualAddress;              //000C
-    DWORD mSizeOfRawData;               //0010
-    DWORD mPointerToRawData;            //0014
-    DWORD mPointerToRealocations;       //0018
-    DWORD mPointerToLinenumbers;        //001C
-    WORD  mNumberOfRealocations;        //0020
-    WORD  mNumberOfLinenumbers;         //0022
-    DWORD mCharacteristics;             //0024
+    BYTE  mName[8];                     //0000, Section Name
+    DWORD mVirtualSize;                 //0008, Size of section in memory
+    DWORD mVirtualAddress;              //000C, RVA Address of section in memory
+    DWORD mSizeOfRawData;               //0010, Size of section in image
+    DWORD mPointerToRawData;            //0014, Offset to section data in image
+    DWORD mPointerToRealocations;       //0018, Unused, Zero
+    DWORD mPointerToLinenumbers;        //001C, Unused, Zero
+    WORD  mNumberOfRealocations;        //0020, Unused, Zero
+    WORD  mNumberOfLinenumbers;         //0022, Unused, Zero
+    DWORD mCharacteristics;             //0024, Section Flags
     //28
 };
 </pre>
+
+In Testkern PE and PEL4 images, (mPointerToRawData==mVirtualAddress) for sections where (mSizeOfRawData!=0). Sections are aligned to a multiple of their base alignment.
+
+Section names are limited to 8 characters in PE image files.
+
+Section Flags:
+* 0x00000001, Reserved
+* 0x00000002, Reserved
+* 0x00000004, Reserved
+* 0x00000008, NO_PAD
+* 0x00000010, Reserved
+* 0x00000020, CNT_CODE, Contains code
+* 0x00000040, CNT_INITIALIZED_DATA, Contains initialized data
+* 0x00000080, CNT_UNINITIALIZED_DATA, Contains uninitialized data
+* 0x00000100, Reserved
+* 0x00000200, Reserved
+* 0x00000400, Reserved
+* 0x00000800, Reserved
+* 0x00001000, Reserved
+* 0x00002000, Reserved
+* 0x00004000, Reserved
+* 0x00008000, GPREL (BJX2 PBO: Relative to GBR / PBO Base)
+* 0x00010000, Reserved
+* 0x00020000, Reserved
+* 0x00040000, Reserved
+* 0x00080000, Reserved
+* 0x00100000, Align Bit1
+* 0x00200000, Align Bit2
+* 0x00400000, Align Bit3
+* 0x00800000, Align Bit4
+* 0x01000000, NRELOC, Reloc
+* 0x02000000, DISCARDABLE, Discardable
+* 0x04000000, NOT_CACHED, Not Cached
+* 0x08000000, NOT_PAGED, Not Paged
+* 0x10000000, MEM_SHARED, Can be Shared
+* 0x20000000, MEM_EXECUTE, Can be Executed
+* 0x40000000, MEM_READ, Can be Read from
+* 0x80000000, MEM_WRITE, Can be Written to
 
 
 === Base Relocations ===
