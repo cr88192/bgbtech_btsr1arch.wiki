@@ -46,23 +46,37 @@ SWAP.x:
 * Exchange a pair of bytes or words within a register.
 * SWAP.B: Swap Even/Odd Bytes (within the low 32 bits of the GPR)
 ** 0xAABBCCDD => 0xBBAADDCC
-* SWAP.W: Swap Even/Odd Words
-** 0xAAAABBBBCCCCDDDDD => 0xBBBBAAAADDDDCCCC
 * SWAP.LB: Swap Low two Bytes.
 ** 0xAABBCCDD => 0xAABBDDCC
+* SWAP.MB: Swap Low and Middle Byte
+** 0xAABBCCDD => 0xAADDCCBB
+* SWAP.HB: Swap Low and High Byte
+** 0xAABBCCDD => 0xDDBBCCAA
+* SWAP.W: Swap Even/Odd Words
+** 0xAAAABBBBCCCCDDDDD => 0xBBBBAAAADDDDCCCC
 * SWAP.LW: Swap Low two Words.
 ** 0xAAAABBBBCCCCDDDDD => 0xAAAABBBBDDDDCCCC
 * SWAP.L: Swap Low and High DWords.
 ** 0xAAAABBBBCCCCDDDDD => 0xCCCCDDDDAAAABBBB
-* SWAP.MB: Swap Low and Middle Byte
-** 0xAABBCCDD => 0xAADDCCBB
 * SWAP.MW: Swap Low and Middle Word
-* SWAP.HB: Swap Low and High Byte
-** 0xAABBCCDD => 0xDDBBCCAA
-* SWAP.MW: Swap Low and High Word
+** 0xAAAABBBBCCCCDDDDD => 0xAAAADDDDCCCCBBBB 
+* SWAP.HW: Swap Low and High Word
+** 0xAAAABBBBCCCCDDDDD => 0xDDDDBBBBCCCCAAAA
 
 SWCP.x:
 * Do basically the same things as SWAP.x, except these copy the Low Byte/Word into another position.
+* SWCP.LB: Copy Low two Bytes.
+** 0xAABBCCDD => 0xAABBDDDD
+* SWCP.MB: Copy Low to Middle Byte
+** 0xAABBCCDD => 0xAADDCCDD
+* SWCP.HB: Copy Low to High Byte
+** 0xAABBCCDD => 0xDDBBCCDD
+* SWCP.LW: Copy Low two Words.
+** 0xAAAABBBBCCCCDDDDD => 0xAAAABBBBDDDDDDDD
+* SWCP.MW: Copy Low to Middle Word
+** 0xAAAABBBBCCCCDDDDD => 0xAAAADDDDCCCCDDDDD
+* SWCP.HW: Copy Low to High Word
+** 0xAAAABBBBCCCCDDDDD => 0xDDDDBBBBCCCCDDDDD
 
 
 Chains of SWAP.x and SWCP.x can be used to implement arbitrary 4 or 8 element shuffles.
