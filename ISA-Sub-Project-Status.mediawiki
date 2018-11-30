@@ -5,11 +5,13 @@ BJX1 Family:
 ** May revive if a good use-case comes up.
 ** Main feature is BJX1-32 being a binary compatible super-set of SH4.
 ** Drawback: Some elements of SH4's ISA design are problematic.
+*** Difficult to implement affordably in Verilog.
+*** Its FPU design is "kinda evil" in some ways.
 * B32V: Uncertain
-** Overlaps with BSR1, but BSR1 is a simpler design.
-* BJX1-64: Probably Dead
+** Use-case overlaps with BSR1, but BSR1 is a simpler/cheaper design.
+* BJX1-64: Probably Dead (Replaced by BJX2)
 ** This effort has been effectively replaced by BJX2.
-* B64V: Probably Dead
+* B64V: Probably Dead (No clear use-case)
 ** Not in an ideal place regarding cost vs capabilities.
 
 BSR1:
@@ -28,4 +30,5 @@ BJX2:
 ** Current variant used by CNC Lathe (*1).
 
 
-1: The reason for a BJX2 Subset with 32-bit addressing is because this reduces the cost of emulating it on top of a 32-bit ISA (ARM32). This is also a reason why some instructions exist whose main feature is to mark the high 32 bits of a register as undefined: This hints to the emulator that it can use cheaper 32-bit operations instead of the more expensive 64-bit ones. In cases where 64-bit values are used, having 64-bit values as native types works out as an advantage when compared with implementing them via instruction-sequences in the VM (thus BJX2 seems to work out favorably when emulated on top of ARM32 when compared with a "proper" 32-bit ISA).
+1: The reason for a BJX2 Subset with 32-bit addressing is because this reduces the cost of emulating it on top of a 32-bit ISA (ARM32). This is also a reason why some instructions exist whose main feature is to mark the high 32 bits of a register as undefined: This hints to the emulator that it can use cheaper 32-bit operations instead of the more expensive 64-bit ones. In cases where 64-bit values are used, having 64-bit values as native types works out as an advantage when compared with implementing them via instruction-sequences in the VM (thus BJX2 seems to work out favorably when emulated on top of ARM32 when compared with a "proper" 32-bit ISA). Fixed-length ends up being used in this case mostly because the hinted instructions currently only exist as 32-bit instruction forms.
+
