@@ -1,0 +1,84 @@
+Poor Man's SIMD (BJX2):
+* Low cost SIMD implemented on top of GPRs
+* Only a few SIMD ops, mostly reusing existing integer ops.
+* Shuffle via a limited number of SWAP.x or SWCP.x operations.
+
+=== C Intrinsics ===
+
+Arithmetic:
+* uint64_t __int64_paddw(uint64_t a, uint64_t b);
+** Add four packed Words.
+* uint64_t __int64_paddl(uint64_t a, uint64_t b);
+** Add four packed DWords.
+* uint64_t __int64_psubw(uint64_t a, uint64_t b);
+** Subtract four packed Words.
+* uint64_t __int64_psubl(uint64_t a, uint64_t b);
+** Subtract four packed DWords.
+
+Shuffle:
+* uint32_t __int32_shufb(uint32_t a, uint8_t perm);
+** Shuffle four bytes within a 32-bit vector.
+* uint64_t __int64_shuf4b(uint64_t a, uint8_t perm);
+** Shuffle four bytes within the low 32 bits of a 64-bit vector.
+* uint64_t __int64_shufw(uint64_t a, uint8_t perm);
+** Shuffle four words within a 64-bit vector.
+* uint64_t __int64_shuf8b(uint64_t a, uint32_t perm);
+** Shuffle eight bytes within a 64-bit vector, using a 24-bit vector permutation.
+
+Within an 8 bit permutation:
+* Two bits are used to encode each vector element.
+* Each encodes which element of the source-vector should be found at this position.
+* The low bits of the permutation map to the low bits of the register.
+* The element index starts at the low bits of the register.
+** 0x33221100
+
+Within an 24 bit permutation:
+* Three bits are used to encode each vector element (3x8=24).
+* Each encodes which element of the source-vector should be found at this position.
+
+
+=== Shuffle Implementation ===
+
+SWAP.x:
+* Exchange a pair of bytes or words within a register.
+* SWAP.B: Swap Even/Odd Bytes (within the low 32 bits of the GPR)
+** 0xAABBCCDD => 0xBBAADDCC
+* SWAP.W: Swap Even/Odd Words
+** 0xAAAABBBBCCCCDDDDD => 0xBBBBAAAADDDDCCCC
+* SWAP.LB: Swap Low two Bytes.
+** 0xAABBCCDD => 0xAABBDDCC
+* SWAP.LW: Swap Low two Words.
+** 0xAAAABBBBCCCCDDDDD => 0xAAAABBBBDDDDCCCC
+* SWAP.L: Swap Low and High DWords.
+** 0xAAAABBBBCCCCDDDDD => 0xCCCCDDDDAAAABBBB
+* SWAP.MB: Swap Low and Middle Byte
+** 0xAABBCCDD => 0xAADDCCBB
+* SWAP.MW: Swap Low and Middle Word
+* SWAP.HB: Swap Low and High Byte
+** 0xAABBCCDD => 0xDDBBCCAA
+* SWAP.MW: Swap Low and High Word
+
+SWCP.x:
+* Does similar to SWAP.x, except copy the Low Byte/Word into another position.
+
+Chains of SWAP.x and SWCP.x can be used to implement arbitrary 4 or 8 element shuffles.
+* A 4 element Word shuffle is, as-stated.
+* A 4 element byte shuffle works on the low 32-bits of the GPR.
+* An 8 element byte shuffle shuffles all 8 bytes into an arbitrary order.
+
+The 4-element cases are fairly straightforward, and use a small lookup table embedded directly into the compiler.
+* This takes an average of 3 instructions to shuffle the register into any desired order.
+* The compiler intrinsic is given an 8 bit mask with 2 bits per vector element.
+
+The 8 byte case is more complicated:
+* The compiler intrinsic is given a 24-bit index.
+* Has an average case of around 9 instructions.
+* Requires a large (roughly 128MB) lookup table to map the 24-bit index to an instruction sequence.
+** The mapping from the 24-bit index to an instruction sequence is otherwise non-trivial.
+** This lookup table is very expensive to rebuild.
+** However, reading 128MB from disk is still kinda expensive.
+*** ~ 1500ms from an HDD when not in the disk cache.
+
+The alternative would be doing 8-byte shuffles via shifts and masking, but this is considerably more expensive.
+* Requires significantly more instructions, and thus is worse for code density and performance.
+* However, it does not require the compiler to use a huge lookup table.
