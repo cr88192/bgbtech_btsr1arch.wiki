@@ -1,7 +1,7 @@
 Poor Man's SIMD (BJX2 ISA):
 * Low cost SIMD implemented on top of GPRs
 * Only a few SIMD ops, mostly reusing existing integer ops.
-* Shuffle via a limited number of SWAP.x or SWCP.x instructions.
+* Shuffle is implemented via a limited number of SWAP.x or SWCP.x instructions.
 ** These are treated as a compound op in the Verilog code.
 
 === C Intrinsics ===
@@ -36,6 +36,8 @@ Within an 8 bit permutation:
 Within an 24 bit permutation:
 * Three bits are used to encode each vector element (3x8=24).
 * Each encodes which element of the source-vector should be found at this position.
+
+The permutation given to these intrinsic functions is required to be a constant.
 
 
 === Shuffle Implementation ===
@@ -82,7 +84,8 @@ The 8 byte case is more complicated:
 ** However, reading 128MB from disk is still kinda expensive.
 *** ~ 1500ms from an HDD when not in the disk cache.
 
-The table consists of 16M indices, each containing a 64-bit instruction sequence.
+
+The 8-byte table consists of 16M indices, each containing a 64-bit instruction sequence.
 * Each 4 bit nybble encodes which of the SWAP.x or SWCP.x operations to use.
 * The value 0 is special, and terminates the sequence.
 * The value 15 in the high 4 bits is used as an escape, allowing sequences longer than 16 instructions.
