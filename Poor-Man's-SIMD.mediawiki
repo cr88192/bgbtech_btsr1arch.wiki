@@ -63,6 +63,8 @@ SWAP.x:
 ** 0xAAAABBBBCCCCDDDDD => 0xAAAADDDDCCCCBBBB 
 * SWAP.HW: Swap Low and High Word
 ** 0xAAAABBBBCCCCDDDDD => 0xDDDDBBBBCCCCAAAA
+* SWAP.8B: Swap Even/Odd Bytes (All 8 bytes).
+** 0x8877665544332211 => 0x7788556633441122
 
 SWCP.x:
 * Do basically the same things as SWAP.x, except these copy the Low Byte/Word into another position.
