@@ -1,24 +1,30 @@
 Status of ISA Subprojects.
 
 BJX1 Family:
-* SH4 / BJX1-32: Currently Inactive
+* SH4 and BJX1-32: Currently Inactive
 ** May revive if a good use-case comes up.
 ** Main feature is BJX1-32 being a binary compatible super-set of SH4.
 ** Drawback: Some elements of SH4's ISA design are problematic.
 *** Difficult to implement affordably in Verilog.
-*** Its FPU design is "kinda evil" in some ways.
+*** SH4's FPU design is "kinda evil" in some ways.
 * B32V: Uncertain
 ** Use-case overlaps with BSR1, but BSR1 is a simpler/cheaper design.
-* BJX1-64: Probably Dead (Replaced by BJX2)
+* BJX1-64 Family: Probably Dead (Replaced by BJX2)
 ** This effort has been effectively replaced by BJX2.
+** This family had a drawback in terms of hair and design complexity.
 * B64V: Probably Dead (No clear use-case)
 ** Not in an ideal place regarding cost vs capabilities.
 
 BSR1:
 * BSR1: Uncertain
-** Intended use-case has gone away.
+** It main intended use-case has gone away for now.
+* BTSR1-A: Currently the existing form.
+* BTSR1-B: No active development.
+** It makes some design changes which should make it a little cheaper.
+*** Most were changes made in the development of BJX2, like merging DLR and R0, ...
+** No real code has been written yet for this one.
 
-BJX2:
+BJX2 Family:
 * BJX2: Active
 ** Still working on making a usable Verilog implementation.
 ** Shows some promise though as a VM ISA.
