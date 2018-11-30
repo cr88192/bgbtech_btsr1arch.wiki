@@ -57,12 +57,12 @@ SWAP.x:
 ** 0xAAAABBBBCCCCDDDDD => 0xBBBBAAAADDDDCCCC
 * SWAP.LW: Swap Low two Words.
 ** 0xAAAABBBBCCCCDDDDD => 0xAAAABBBBDDDDCCCC
-* SWAP.L: Swap Low and High DWords.
-** 0xAAAABBBBCCCCDDDDD => 0xCCCCDDDDAAAABBBB
 * SWAP.MW: Swap Low and Middle Word
 ** 0xAAAABBBBCCCCDDDDD => 0xAAAADDDDCCCCBBBB 
 * SWAP.HW: Swap Low and High Word
 ** 0xAAAABBBBCCCCDDDDD => 0xDDDDBBBBCCCCAAAA
+* SWAP.L: Swap Low and High DWords.
+** 0xAAAABBBBCCCCDDDDD => 0xCCCCDDDDAAAABBBB
 * SWAP.8B: Swap Even/Odd Bytes (All 8 bytes).
 ** 0x8877665544332211 => 0x7788556633441122
 
@@ -100,6 +100,7 @@ The 8 byte case is more complicated:
 ** This lookup table is very expensive to rebuild.
 ** However, reading 128MB from disk is still kinda expensive.
 *** ~ 1500ms from an HDD when not in the disk cache.
+*** (Realizes): I don't need to read the whole table, only the needed elements.
 
 
 The 8-byte table consists of 16M indices, each containing a 64-bit instruction sequence.
