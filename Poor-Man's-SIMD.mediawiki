@@ -1,7 +1,8 @@
-Poor Man's SIMD (BJX2):
+Poor Man's SIMD (BJX2 ISA):
 * Low cost SIMD implemented on top of GPRs
 * Only a few SIMD ops, mostly reusing existing integer ops.
-* Shuffle via a limited number of SWAP.x or SWCP.x operations.
+* Shuffle via a limited number of SWAP.x or SWCP.x instructions.
+** These are treated as a compound op in the Verilog code.
 
 === C Intrinsics ===
 
@@ -59,7 +60,8 @@ SWAP.x:
 * SWAP.MW: Swap Low and High Word
 
 SWCP.x:
-* Does similar to SWAP.x, except copy the Low Byte/Word into another position.
+* Do basically the same things as SWAP.x, except these copy the Low Byte/Word into another position.
+
 
 Chains of SWAP.x and SWCP.x can be used to implement arbitrary 4 or 8 element shuffles.
 * A 4 element Word shuffle is, as-stated.
@@ -70,6 +72,7 @@ The 4-element cases are fairly straightforward, and use a small lookup table emb
 * This takes an average of 3 instructions to shuffle the register into any desired order.
 * The compiler intrinsic is given an 8 bit mask with 2 bits per vector element.
 
+
 The 8 byte case is more complicated:
 * The compiler intrinsic is given a 24-bit index.
 * Has an average case of around 9 instructions.
@@ -78,6 +81,13 @@ The 8 byte case is more complicated:
 ** This lookup table is very expensive to rebuild.
 ** However, reading 128MB from disk is still kinda expensive.
 *** ~ 1500ms from an HDD when not in the disk cache.
+
+The table consists of 16M indices, each containing a 64-bit instruction sequence.
+* Each 4 bit nybble encodes which of the SWAP.x or SWCP.x operations to use.
+* The value 0 is special, and terminates the sequence.
+* The value 15 in the high 4 bits is used as an escape, allowing sequences longer than 16 instructions.
+** A small minority of sequences do not fit within the 16 nybbles in a 64-bit word.
+
 
 The alternative would be doing 8-byte shuffles via shifts and masking, but this is considerably more expensive.
 * Requires significantly more instructions, and thus is worse for code density and performance.
