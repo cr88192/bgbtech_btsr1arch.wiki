@@ -6,6 +6,32 @@ Register Aliases:
 * SP will be an alias for R15.
 
 
+Notation:
+* 0..9, A..F: Literal Hexadecimal Values
+* e: The 'E' bits 'QNMI'
+** Q will give an operation size or type.
+** N will give Bit 4 of the N field (usually Rn).
+** M will give Bit 4 of the M field (usually Rm).
+** I will give Bit 4 of the O field (usually Ro).
+*** Alternately may serve as the MSB for an immediate.
+*** If no Ro or Imm, serves a role similar to Q.
+* f: -
+* g: E bits (3R), but Q=0, thus 0nmi
+* G: E bits (3R), but Q=1, thus 1nmi
+* h: E bits (I,R), but Q=0, thus 0nii or 0iin
+* H: E bits (I,R), but Q=1, thus 1nii or 1iin
+** Two of the register fields will be interpreted as an immediate.
+* i: Immediate (Signed)
+* j: Immediate (Unsigned)
+* m: Source Register
+* n: Destination Register
+* o: Index or Secondary Register
+* p: E bits (2R), but Q=0, I=0, thus 0nm0
+* P: E bits (2R), but Q=1, I=0, thus 1nm0
+* q: E bits (2R), but Q=0, I=1, thus 0nm1
+* Q: E bits (2R), but Q=1, I=1, thus 1nm1
+
+
 === ADC ===
 
 * 12nm       ADC		Rm, Rn
