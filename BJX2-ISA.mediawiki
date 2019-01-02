@@ -384,7 +384,6 @@ R16 and R17 will be reserved as base or index registers, similar to R0 and R1.
 
 == Instruction Set ==
 
-
 Notation:
 * 0..9, A..F: Literal hex bits
 * n: Destination Register, Typically bits 7..4
@@ -392,8 +391,6 @@ Notation:
 * i: Signed immediate bits
 * j: Unsigned immediate bits
 * d: Displacement bits
-** 4 bit displacements will generally be unsigned.
-** 8 bit displacements will generally be signed.
 * x: First Value Placeholder bits.
 * y: Second Value Placeholder bits.
 * z: Undefined/Pattern/Third Value, Placeholder bits.
@@ -420,7 +417,17 @@ Register Notation:
 * Sm, Source Register (Shadow Register)
 * Sn, Destination Register (Shadow Register)
 
-Notation ('e' field):
+Immediate Notation
+* Imm9, Immediate with 9 bits, unspecified extension.
+* Imm9u, Immediate with 9 bits, zero extended.
+* Imm9s, Immediate with 9 bits, sign extended.
+* Imm9n, Immediate with 9 bits, one extended.
+* Disp17u, Displacement with 17 bits, zero extended.
+* Disp17s, Displacement with 17 bits, sign extended.
+* Etc.
+
+
+Notation for the 'e' field:
 * e: qnmi
 ** q=Quadword/Alternate Operation
 *** Selects between MOV.L and MOVU.L
@@ -1183,27 +1190,27 @@ F2zz Instruction Block:
 ** F2nz_Aejj
 ** F2nz_Bejj
 
-** F2nz_Cejj
-*** F2n0_Cejj -
-*** F2n1_Cejj -
-*** F2n2_Cejj -
-*** F2n3_Cejj -
-*** F2n4_Cejj TST{Q}	#imm10u, Rn				//SR.T=!(Rm&Rn)
-*** F2n5_Cejj TST{Q}	#imm10n, Rn				//SR.T=!(Rm&Rn)
-*** F2n6_Cejj CMP{Q}HS	#imm10u, Rn				//Unsigned Rn GE Rm
-*** F2n7_Cejj CMP{Q}HS	#imm10n, Rn				//Unsigned Rn GE Rm
-*** F2n8_Cejj CMP{Q}HI	#imm10u, Rn				//Unsigned Rn GT Rm
-*** F2n9_Cejj CMP{Q}HI	#imm10n, Rn				//Unsigned Rn GT Rm
-*** F2nA_Cejj CMP{Q}GE	#imm10u, Rn				//Signed Rn GT Rm
-*** F2nB_Cejj CMP{Q}GE	#imm10n, Rn				//Signed Rn GT Rm
-*** F2nC_Cejj CMP{Q}EQ	#imm10u, Rn				//Rn==Rm
-*** F2nD_Cejj CMP{Q}EQ	#imm10n, Rn				//Rn==Rm
-*** F2nE_Cejj CMP{Q}GT	#imm10u, Rn				//Signed Rn GT Rm
-*** F2nF_Cejj CMP{Q}GT	#imm10n, Rn				//Signed Rn GT Rm
+** F2nz_Cfjj
+*** F2n0_Cfjj -
+*** F2n1_Cfjj -
+*** F2n2_Cfjj -
+*** F2n3_Cfjj -
+*** F2n4_Cfjj TST{Q}	#imm10u, Rn				//SR.T=!(Rm&Rn)
+*** F2n5_Cfjj TST{Q}	#imm10n, Rn				//SR.T=!(Rm&Rn)
+*** F2n6_Cfjj CMP{Q}HS	#imm10u, Rn				//Unsigned Rn GE Rm
+*** F2n7_Cfjj CMP{Q}HS	#imm10n, Rn				//Unsigned Rn GE Rm
+*** F2n8_Cfjj CMP{Q}HI	#imm10u, Rn				//Unsigned Rn GT Rm
+*** F2n9_Cfjj CMP{Q}HI	#imm10n, Rn				//Unsigned Rn GT Rm
+*** F2nA_Cfjj CMP{Q}GE	#imm10u, Rn				//Signed Rn GT Rm
+*** F2nB_Cfjj CMP{Q}GE	#imm10n, Rn				//Signed Rn GT Rm
+*** F2nC_Cfjj CMP{Q}EQ	#imm10u, Rn				//Rn==Rm
+*** F2nD_Cfjj CMP{Q}EQ	#imm10n, Rn				//Rn==Rm
+*** F2nE_Cfjj CMP{Q}GT	#imm10u, Rn				//Signed Rn GT Rm
+*** F2nF_Cfjj CMP{Q}GT	#imm10n, Rn				//Signed Rn GT Rm
 
-** F2nz_Dejj
-** F2nz_Eejj
-** F2nz_Fejj
+** F2nz_Dfjj
+** F2nz_Efjj
+** F2nz_Ffjj
 
 
 F8zz Instruction Block:
