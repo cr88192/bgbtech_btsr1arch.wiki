@@ -647,22 +647,7 @@ Instruction Space
 ** 34nE  SHAR16	Rn					//Rn=Rn SAR 16, Arithmetic
 ** 34nF  SHARSX	Rn					//Copy sign bit to all other bits.
 
-** 35n0  -
-** 35n1  -
-** 35n2  -
-** 35n3  -
-** 35n4  -
-** 35n5  -
-** 35n6  -
-** 35n7  -
-** 35n8  -
-** 35n9  -
-** 35nA  -
-** 35nB  -
-** 35nC  -
-** 35nD  -
-** 35nE  -
-** 35nF  -
+** 35zz  -
 
 ** 36n0  SHLL32	Rn					//Rn=Rn SHL 32
 ** 36n1  SHLR32	Rn					//Rn=Rn SHR 32, Logical
@@ -760,8 +745,8 @@ Instruction Space
 ** 5Enm  OR			Rm, DLR, Rn
 ** 5Fnm  XOR		Rm, DLR, Rn
 
-* 6zzz (Reserved, 8-bit Ops)
-* 7zzz (Reserved, Single-Arg ops)
+* 6zzz (Reserved)
+* 7zzz (Reserved)
 
 * 8zzz ( MOV.L 1000-rddd-nnnn-mmmm, r=Store/Load )
 ** 80nm  MOVU.L		(Rm), Rn
@@ -828,17 +813,25 @@ Instruction Space
 
 
 Major Ranges
-* F0zz_zzzz (Basic Instructions, Mirror 16-bit space)
-
-* F8zz_zzzz (Some Imm16 Instructions)
-
+* F0eo_XXnm (Basic Instructions, Partially mirrors 16-bit space)
+* F1nm_Xedd (Load/Store, Disp9)
+* F2nm_Xejj (Imm9 / Imm10 ops)
+* F3zz_zzzz (Reserved)
+* F4zz_zzzz (Reserved)
+* F5zz_zzzz (Reserved)
+* F6zz_zzzz (User Block)
+* F7zz_zzzz (User Block)
+* F8Xn_jjjj (Some Imm16 Instructions)
+* F9zz_zzzz (Reserved)
+* FAjj_jjjj (LDIZ Imm24, DLR)
+* FBjj_jjjj (LDIN Imm24, DLR)
 * FCzz_zzzz (48-bit)
 * FDzz_zzzz (48-bit)
-* FEzz_zzzz (Reserved, Longer Forms)
-* FFzz_zzzz (Reserved, Longer Forms)
+* FEzz_zzzz (48-bit)
+* FFzz_zzzz (48-bit)
 
-Instruction Blocks:
 
+F0zz Instruction Block:
 * F0zz_0zzz
 ** F0gd_00nm ? MOV.B	Rm, (Rn, disp5)		// (Opt, MOV.x Imm5)
 ** F0Gd_00nm ? LEA.B	(Rm, disp5), Rn		// (Opt, MOV.x Imm5)
@@ -1126,6 +1119,8 @@ Instruction Blocks:
 * F0dd_Fddd  BF		(PC, disp20s)		//Branch False, +/- 1MB
 
 
+F1zz Instruction Block:
+
 * F1nm_Xeii  (MOV Disp9 Block, New)
 ** F1nm_0gdd  MOV.B		Rm, (Rn, disp9u)
 ** F1nm_0Gdd  LEA.B		(Rm, disp9u), Rn
@@ -1168,6 +1163,9 @@ Instruction Blocks:
 *** F1nm_Fqdd ? JCMPNE	Rm, Rn, disp8s	//(JCMP)
 *** F1nm_FQdd ? JCMPQNE	Rm, Rn, disp8s	//(JCMP)
 
+
+F2zz Instruction Block:
+
 * F2nm_Xeii  (Imm9 Block, New)
 ** F2nm_0gjj  ADD		Rm, #imm9u, Rn		//
 ** F2nm_1gjj  ADD		Rm, #imm9n, Rn		//
@@ -1208,11 +1206,7 @@ Instruction Blocks:
 ** F2nz_Fejj
 
 
-* F3zz_zzzz -
-* F4zz_zzzz -
-* F5zz_zzzz -
-* F6zz_zzzz  (User Extension Block)
-* F7zz_zzzz  (User Extension Block)
+F8zz Instruction Block:
 
 * F8nz_iiii
 ** F80n_iiii  MOVZ		#imm16u, Rn		//R0..R15, Zero Extend
@@ -1232,14 +1226,11 @@ Instruction Blocks:
 ** F8En_iiii  -
 ** F8Fn_iiii  -
 
-* F9zz_zzzz  (Extended FPU Block)
+
+FAzz/FBzz Instructions:
 
 * FAjj_jjjj	 LDIZ	#imm24u, DLR		//Zero Extend
 * FBjj_jjjj	 LDIN	#imm24u, DLR		//One Extend
-* FCzz_zzzz  (N/E)
-* FDzz_zzzz  (N/E)
-* FEzz_zzzz  (N/E)
-* FFzz_zzzz  (N/E)
 
 
 === 48-bit Instruction Forms ===
