@@ -17,7 +17,7 @@ Registers:
 ** Control Registers.
 ** Not all of these necessarily exist.
 * S0..S31, 64-bit
-** Shadow Registers.
+** Shadow Registers (Partial Drop).
 
 Special Purpose Registers:
 * R0 / DLR: Displacement/Low Register.
@@ -41,11 +41,13 @@ Control Registers:
 * C13 / KRR: MMU Keyring Register.
 * C14 / IMM (U,R/O): Undefined Value (Internal)
 * C15 / ZZR (U,R/O): Always returns Zero (Internal)
+* C16 .. C31: Reserved
 
 Access to SPRs will depend on Mode:
 * C0: All Modes
 * C1: All Modes
-* C2: Partial Write Access (Usermode)
+* C2: Read-Only in Usermode
+** Partial write via special ops.
 * C3: Supervisor Only
 * C4: Supervisor Only
 * C5: Supervisor Only
@@ -57,6 +59,8 @@ Access to SPRs will depend on Mode:
 * C11: Supervisor Only
 * C12: Supervisor Only
 * C13: Supervisor Only
+* C14: All Modes (Read Only, Undefined)
+* C15: All Modes (Read Only, Zero)
 
 SR Bits:
 * 0: T, Used as a True/False status, or Carry for ADC/SBB.
@@ -67,7 +71,8 @@ SR Bits:
 ** 10: Medium Priority Only (Timers, ...).
 ** 11: All Interrupts Enabled.
 * 4..7: P/Q/R/O Bits, Context Dependent
-* Most operations will not change the contents of SR.
+** Used by GSV for Vector Compare.
+* 8..23: Reserved
 * 28: BL, Block Interrupts
 * 29: RB, Encodes the ISR register bank.
 ** Set when interrupt occurs.
@@ -75,6 +80,8 @@ SR Bits:
 * 30: MD, User/Supervisor.
 * 31: JQ, Address-Space Size.
 * 32..63: Reserved
+
+Most operations will not change the contents of SR unless noted otherwise.
 
 Instruction Space:
 * 0xxx .. Exxx: 16-bit
@@ -167,25 +174,6 @@ EXSR Codes:
 ** 0xA002: TLB ACL Check
 
 
-Shadow Registers (Old):
-* / S0..S15: R0B..R7B, C0B..C7B
-* / S16..S31: R16B..R23B, C16B..C23B
-* / The main and shadow registers will be swapped during an interrupt.
-** / R0..R7 may be swapped with R0B..R7B (Optional)
-** / R16..R23 may be swapped with R16B..R23B (Optional)
-** / C0..C7 swapped with C0B..C7B, where Cn!=C3
-*** / C0B: SPC
-*** / C1B: SLR
-*** / C2B: SSR
-*** / C3B: SSP (Shadow R15/SP)
-*** / C4B: -
-*** / C5B: -
-*** / C6B: SGB (Shadow GBR)
-*** / C7B: STB (Shadow TBR)
-** / R15 will be swapped with C3B.
-** / Registers will not be swapped if SR.RB is set upon entering an interrupt.
-*** / Registers will swap and SR.RB will be clear upon returning from an interrupt.
-
 Change:
 * Drop Shadow Registers.
 ** C4 and C5 become SPC and SSP
@@ -196,12 +184,30 @@ Change:
 ** EXSR holds both the saed SR bits, and also the Exception Code.
 ** The remaining 16 bits may be used for internal status flags.
 
+The relevant Control Registers will be swapped depending on the state of the SR.RB status.
 
-/ Whether R0B..R7B and R16B..R23B exist, and thus whether a register-swap occurs for them, is an optional feature. On a core which does not swap registers, it is necessary for the ISR handler to manage this part itself.
+On interrupt Entry:
+* (If SR.RB=0) Exchange SP with SSP
+* Copy PC to SPC.
+* Copy low 32 bits of SR into high 32 bits of EXSR.
+** Set SR.BL, SR.MD, and SR.RB
+* TEA will be set to the Fault Address (if relevant for the interrupt).
+* EXSR will be set to the exception code in the low 16 bits.
+** The high 32 bits will hold the saved bits from SR.
+** The remaining 16 bits may be used by the handler mechanism.
 
-The relevant Control Registers will still be swapped depending on the state of the SR.RB status.
+Interrupt Return:
+* (If EXSR.SR.RB=0) Exchange SP with SSP
+* Copy SPC back to PC (Branch to SPC)
+* Restore bits in SR.
+** Copy bits from EXSR(63:32) to SR(31:0)
+** SR(63:32) will be left unchanged (Global State)
 
-/ TBD: ISR's would not be entirely compatible between an implementation which swaps these registers and one which does not. While assuming a non-swap implementation to be safe almost works for ISRs, things like preemptive scheduling would need different logic.
+
+The interrupt hanlder will be responsible for saving/restoring any registers effected by the ISR. For passing control back into C, this will mean saving any ABI scratch registers.
+
+Instructions which modify DLR may not be used until after DLR has been preserved.
+
 
 
 === MMU ===
@@ -331,7 +337,7 @@ MMCR Bits:
 
 === Addressing Modes ===
 
-Addressing Modes (Real):
+Addressing Modes (16-bit Instruction Forms):
 * (Rn), Register used as an address.
 * (Rn, DLR), Register used with scaled Displacement Register.
 ** MOV.x, Scale is size of base type.
@@ -339,7 +345,13 @@ Addressing Modes (Real):
 * (DLR), Direct/Absolute Address
 * (PC, Disp8s), PC with scaled 8-bit displacement.
 * (SP, Disp4u), SP with scaled 4-bit displacement.
-** The displacement is encoded as ((DLR SHL 4)|Imm4u).
+
+Addressing Modes (32-bit Instruction Forms):
+* (Rm, Ri), Register with a scaled index.
+* (Rm, Disp9u), Register with a 9 bit displacement.
+
+Additional addressing modes may be faked by the assembler.
+* Larger displacements will involve loading a value into DLR.
 
 Displacement Scale:
 * MOV.x will depend on the base register:
@@ -488,26 +500,23 @@ Instruction Space
 ** 30B0  LDISH16	#0xFFFF, DLR	//DLR=(DLR SHL 16)|0xFFFF
 ** 30C0  RTE						//Return from exception
 ** 30D0 ? DIV0						//Setup SR for divide
-** 30E0 ? DIV1						//Divide Step (Uses R5, R4)
+** 30E0 ? DIV1						//Divide Step (Uses DHR, DLR)
 ** 30F0  LDTLB						//Load entry into TLB
 
 ** 30z1 -
 
-** 3002 / BRA	(PC, DLR)			//Branch to PC+(DLR*2)
-** 3012 / BSR	(PC, DLR)			//Branch Subroutine to PC+(DLR*2)
-** 3022 / BT	(PC, DLR)			//Branch True to PC+(DLR*2)
-** 3032 / BF	(PC, DLR)			//Branch False to PC+(DLR*2)
-
-** 3042 / CPUID1					//Load CPUID1 bits into DHR:DLR
-** 3052 / CPUID2					//Load CPUID2 bits into DHR:DLR
-** 3062 / CPUID3					//Load CPUID3 bits into DHR:DLR
-** 3072 / CPUID4					//Load CPUID4 bits into DHR:DLR
-
+** 3002 -
+** 3012 -
+** 3022 -
+** 3032 -
+** 3042 -
+** 3052 -
+** 3062 -
+** 3072 -
 ** 3082 -
 ** 3092 -
 ** 30A2 -
 ** 30B2 -
-
 ** 30C2 ? LDISH32	#0x00000000, DLR	//DLR=(DLR SHL 32)|0x00000000
 ** 30D2 ? LDISH32	#0xFFFFFFFF, DLR	//DLR=(DLR SHL 32)|0xFFFFFFFF
 ** 30E2  ICFLUSH	//Flush the Instruction Cache
@@ -573,7 +582,7 @@ Instruction Space
 ** 33n8  SHLL	Rn					//Rn'=(Rn SHL 1); SR.T=Rn.31
 ** 33n9  SHLR	Rn					//Rn'=(Rn SHR 1); SR.T=Rn.0
 ** 33nA  SHAR	Rn					//Rn'=(Rn SAR 1); SR.T=Rn.0
-** 33nB / ADD	Cn, DLR				//DLR=DLR+Cn
+** 33nB  -
 ** 33nC  NEG	Rn, DLR				//DLR=(~Rn)+1
 ** 33nD  NEG	Rk, DLR				//DLR=(~Rk)+1
 ** 33nE  -
@@ -621,11 +630,11 @@ Instruction Space
 ** 36n5  EXTS.L	Rn					//Sign Extend DWord to QWord
 ** 36n6  SHAD	DLR, Rn				//Barrel Shift, Arithmetic
 ** 36n7  SHLD	DLR, Rn				//Barrel Shift, Logical
-** 36n8 / BRA	(PC, Rn)			//Branch to address given in (PC, Rn)
-** 36n9 / BSR	(PC, Rn)			//Branch Subroutine given by (PC, Rn)
-** 36nA / SWAPB	Rn					//Swap Bytes (Low Four Bytes)
-** 36nB / SWAPW	Rn					//Swap Words (All words)
-** 36nC / SWAPL	Rn					//Swap DWord
+** 36n8  -
+** 36n9  -
+** 36nA  -
+** 36nB  -
+** 36nC  -
 ** 36nD  CMPHS	DLR, Rn				//Unsigned (Rn GE DLR)
 ** 36nE  CMPGE	DLR, Rn				//Signed (Rn GE DLR)
 ** 36nF  MOVT	Rn					//Rn=SR.T
@@ -767,9 +776,7 @@ Instruction Space
 * Ajjj  LDIZ		#imm12u, DLR	//Load 12 bit value into DLR (Zero Extend)
 * Bjjj  LDIN		#imm12u, DLR	//Load 12 bit value into DLR (One Extend)
 * Cnii  ADD			#imm8s, Rn		//Rn=Rn+Imm8
-* Dzzz
-** Dnjj  ?1 LDISH8	#imm8, Rn		//One Possibility
-** Dddd  ?2 BRA		(PC, disp12s)	//Another
+* Dzzz  -
 * Enii  MOV			#imm8s, Rn		//Rn=Imm8
 * Fzzz  (N/E)
 
