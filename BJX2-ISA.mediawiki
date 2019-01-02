@@ -1,8 +1,14 @@
+
+== Overview ==
+
 BJX2
 * Variable-Length Instructions (16/32/48)
 * Derived from BSR1 and BJX1-64C
-** Little-Endian
+** Little-Endian, Byte Addressed
 ** Instructions as a sequence of 16-bit words.
+
+
+=== Registers ===
 
 Registers:
 * R0..R31, 64-bit
@@ -83,24 +89,8 @@ SR Bits:
 
 Most operations will not change the contents of SR unless noted otherwise.
 
-Instruction Space:
-* 0xxx .. Exxx: 16-bit
-* F0xx .. FBxx: 32-bit
-* FCxx .. FDxx: 48-bit
-* FExx .. FFxx: 64-bit (Reserved)
-** Or could just tack FExx/FFxx onto 48-bit space.
 
-Except where noted otherwise, the 16-bit instruction forms are limited to the first 16 registers.
-
-Several ISA Subsets may exist:
-* A: Full Features
-* B: Only uses 32-bit instruction forms (Fixed Length).
-* C: Limited to a 32-bit address space.
-** This mode will still use 64-bit registers.
-** This will nominally run code within a 2GB address space.
-* D: Uses a 32-bit address space with fixed-length instructions.
-
-For application-level code, misaligned access to memory is required to be supported (excluding system structures, for which proper alignment is required). However, whether this is provided by the hardware or via an interrupt handler is left as implementation specific.
+For application-level code, misaligned access to memory is required to be supported (excluding system structures, for which proper alignment is required). However, whether this is provided by the hardware or via an interrupt handler is left as implementation defined.
 
 
 The JQ bit will effect the size of the address space:
@@ -392,7 +382,8 @@ R1 and R15 will be special and reserved as Index Registers.
 R16 and R17 will be reserved as base or index registers, similar to R0 and R1.
 
 
-=== 16-bit Instruction Forms ===
+== Instruction Set ==
+
 
 Notation:
 * 0..9, A..F: Literal hex bits
@@ -428,6 +419,57 @@ Register Notation:
 * Cn, Destination Register (Control Register)
 * Sm, Source Register (Shadow Register)
 * Sn, Destination Register (Shadow Register)
+
+Notation ('e' field):
+* e: qnmi
+** q=Quadword/Alternate Operation
+*** Selects between MOV.L and MOVU.L
+*** Selects between CMPxx and CMPQxx
+** n=Bit4 of Rn
+** m=Bit4 of Rm
+** i=Bit4 of Ro/Ri
+* f: qnii (If n is in n position)
+* f: qiin (If n is in o position)
+
+* G/g: 1nmi / 0nmi
+* H/h: 1nii / 0nii (If n is in n position)
+* H/h: 1iin / 0iin (If n is in o position)
+
+* P/p: 1nm0 / 0nm0
+* Q/q: 1nm1 / 0nm1
+
+Canonical F0 Block Instruction:
+* F0eo_ZZnm
+** n: Nominal position for Rn.
+** m: Nominal position for Rm.
+** o: Nominal position for Ro.
+*** May also be Rn for some forms.
+*** May be used as an imm5/disp5.
+*** May be used for additional opcode bits.
+
+
+The base unit of instruction encoding is a 16-bit word, with the high bits of the first word encoding the length of the instruction.
+
+When an immediate is split between multiple words, the preceding word will contain the high-order bits relative to the following word, with the primary exception of Imm32.
+
+
+Instruction Space:
+* 0xxx .. Exxx: 16-bit Instruction Forms
+* F0xx .. FBxx: 32-bit Instruction Forms
+* FCxx .. FFxx: 48-bit Instruction Forms
+
+Except where noted otherwise, the 16-bit instruction forms are limited to the first 16 registers.
+
+Several ISA Subsets may exist:
+* A: Full Features
+* B: Only uses 32-bit instruction forms (Fixed Length).
+* C: Limited to a 32-bit address space.
+** This mode will still use 64-bit registers.
+** This will nominally run code within a 2GB address space.
+* D: Uses a 32-bit address space with fixed-length instructions.
+
+
+=== 16-bit Instruction Forms ===
 
 
 Instruction Space
@@ -783,33 +825,6 @@ Instruction Space
 
 
 === 32-bit Instruction Forms ===
-
-Notation:
-* e: qnmi
-** q=Quadword/Alternate Operation
-*** Selects between MOV.L and MOVU.L
-*** Selects between CMPxx and CMPQxx
-** n=Bit4 of Rn
-** m=Bit4 of Rm
-** i=Bit4 of Ro, Context Dependent bit
-* f: qnii (If n is in n position)
-* f: qiin (If n is in o position)
-
-* G/g: 1nmi / 0nmi
-* H/h: 1nii / 0nii (If n is in n position)
-* H/h: 1iin / 0iin (If n is in o position)
-
-* P/p: 1nm0 / 0nm0
-* Q/q: 1nm1 / 0nm1
-
-Canonical F0 Block Instruction:
-* F0eo_ZZnm
-** n: Nominal position for Rn.
-** m: Nominal position for Rm.
-** o: Nominal position for Ro.
-*** May also be Rn for some forms.
-*** May be used as an imm5/disp5.
-*** May be used for additional opcode bits.
 
 
 Major Ranges
@@ -1346,10 +1361,6 @@ Instruction Blocks:
 * FDCn_iiii_iiii  ADD		#imm32s, Rk		//R16..R31
 * FCDn_jjjj_jjjj  LDISH32	#imm32u, Rn		//R0..R15
 * FDDn_jjjj_jjjj  LDISH32	#imm32u, Rk		//R16..R31
-* FCEn_iiii_iiii / MOV		#imm32s, Rn		//R0..R15
-* FDEn_iiii_iiii / MOV		#imm32s, Rk		//R16..R31 
-* FCFn_iiii_iiii / MOV		#imm32x, Rn		//R0..R15 (Xor Extend)
-* FDFn_iiii_iiii / MOV		#imm32x, Rk		//R16..R31 (Xor Extend)
 * FCEn_jjjj_jjjj  MOV		#imm32u, Rn		//R0..R15 (Zero Extend)
 * FDEn_jjjj_jjjj  MOV		#imm32u, Rk		//R16..R31 (Zero Extend)
 * FCFn_jjjj_jjjj  MOV		#imm32n, Rn		//R0..R15 (One Extend)
