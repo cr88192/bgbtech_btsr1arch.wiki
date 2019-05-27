@@ -7,7 +7,29 @@ BJX2
 ** Little-Endian, Byte Addressed
 ** Instructions as a sequence of 16-bit words.
 
+
+=== Profiles ===
+
 Multiple subset profiles will exist, and some features will be optional.
+
+Several ISA Profiles may exist:
+* A: Full, Full Features, 48-bit address space.
+* B: Fix32 with 48-bit address space.
+* C: Basic, Partial Features, 32-bit address space.
+* D: Fix32 with 32-bit address space.
+* E: Lite
+
+
+==== BJX2 Basic Profile ====
+
+BJX2 Basic Profile
+* Will have MMU and FPU.
+* Will use a 32-bit address space (both virtual and physical).
+* Will support 16, 32, and 48 bit instruction encodings.
+* Will not support WEX.
+
+
+==== BJX2 Lite Profile ====
 
 BJX2 Lite Profile
 * Will leave MMU and FPU as optional.
@@ -17,10 +39,14 @@ BJX2 Lite Profile
 * Will not support 48 bit instruction encodings.
 * Will not support WEX.
 
+
+==== BJX2 Fix32 Profile ====
+
 BJX2 Fix32
 * Will be a more restrictive subset of Lite.
 * Will only support 32-bit instruction encodings.
-
+** The 0R and 1R forms will use 32-bit encodings.
+** Other (non 32-bit)encoding ranges will be invalid.
 
 
 === Registers ===
@@ -568,17 +594,6 @@ Instruction Space:
 ** ECxx .. EFxx: 48-bit Instruction Forms (Predicated)
 
 Except where noted otherwise, the 16-bit instruction forms are limited to the first 16 registers.
-
-Several ISA Subsets may exist:
-* A: Full Features
-* B: Only uses 32-bit instruction forms (Fixed Length).
-* C: Limited to a 32-bit address space.
-** This mode will still use 64-bit registers.
-** This will nominally run code within a 2GB address space.
-* D: Uses a 32-bit address space with fixed-length instructions.
-* E: Only uses 16 and 32-bit instruction forms.
-** Limited to a 32-bit address space.
-** Excludes the use of FPU or MMU.
 
 
 === 16-bit Instruction Forms ===
