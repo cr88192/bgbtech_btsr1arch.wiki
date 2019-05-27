@@ -8,7 +8,19 @@ BJX2
 ** Instructions as a sequence of 16-bit words.
 
 Multiple subset profiles will exist, and some features will be optional.
-* The BJX2 Lite profile will leave MMU and FPU as optional.
+
+BJX2 Lite Profile
+* Will leave MMU and FPU as optional.
+* Will use a 32-bit (physical) address space.
+* Will not support GSV, JCMP, or most other optional features.
+* Will support 16 and 32 bit instruction encodings.
+* Will not support 48 bit instruction encodings.
+* Will not support WEX.
+
+BJX2 Fix32
+* Will be a more restrictive subset of Lite.
+* Will only support 32-bit instruction encodings.
+
 
 
 === Registers ===
