@@ -25,7 +25,7 @@ Float16 will exist as a special type in the ABI, in that in most cases it will q
 
 BFloat16 will be another floating point type, which is effectively a 32-bit float with the low 16 bits cut off. It has a higher dynamic range but less precision than half-float.
 
-Pointer types will normally be 64-bit, but a sub-ABI may exist with 32-bit pointers.
+Pointer types will normally be 64-bit, but a sub-ABI will exist with 32-bit pointers.
 
 
 == Basic ABI ==
@@ -78,12 +78,16 @@ C Style Vararg:
 BS2 Style Vararg:
 * The remaining arguments will be folded off into an array.
 * All of the variable arguments will be converted to Variant.
-* This array will be passed to the called function as a Fat Pointer.
+* This array will be passed to the called function as a Tag Array.
 
 
 === 32-bit Sub ABI ===
 
 Is basically the same as the 64-bit ABI, except that 'long' and pointer values are reduced to 32 bits. The address space is nominally zero-extended, and maps to the low 4GB of the Userland space.
+
+Tagged Pointer types will remain as 64 bit.
+
+PE/COFF binaries using this mode are to be encoded as PE32, whereas those using the 64-bit ABI will be PE32+.
 
 
 === PBO Sub ABI ===
@@ -91,12 +95,31 @@ Is basically the same as the 64-bit ABI, except that 'long' and pointer values a
 General:
 * GBR will be used to access any mutable sections (such as ".data" and ".bss").
 * These sections will be accessed relative to GBR.
-* GBR will be initialized relative to a "PBO Base" accessed via TBR.
+* PBO reloads GBR by loading a pointer from an offset relative to GBR.
+** There will be a table shared between all data regions in the process.
+** Each binary will have its offset fixed up to the appropriate index.
+* GBR reload will be required for functions which may be called externally.
+** This includes exported functions and function pointers.
 
- MOV #offs_pbo_base, R0		//special reloc
- MOV.Q (TBR, DLR), R2
- MOV R2, GBR
+Example of a GBR reload (64 bit address space):
+ LDI #offs_pbo_base, R0		//special reloc
+ MOV.Q (GBR, DLR), R1
+ MOV R1, GBR
 
+Example of a GBR reload (32 bit address space):
+ LDI #offs_pbo_base, R0		//special reloc
+ MOV.L (GBR, DLR), R1
+ MOV R1, GBR
+
+As emitted by the compiler, the PBO base offset will point to the start of the PBO data region, which will hold a pointer back to itself.
+
+During fixup, this base offset will be replaced with a negative offset relative to GBR. The space prior to the start of the data region will be used for an table of pointers to the other data regions for a given process.
+
+This table will be mirrored between all data regions within a given process (with the index assignments shared between processes). Sufficient space is to be provided to manage both statically and dynamically loaded libraries.
+
+If a 12-bit displacement is used as the base address, this allows up to 512 binary images to be assigned an index.
+
+The specifics of intra and inter-process index assignment will depend on the implementation.
 
 
 === Thread Local Storage ===
@@ -515,6 +538,9 @@ Some Primitive types may also be expressed:
 * "_UInt": UInt32
 * "_Long": Int64
 * "_ULong": UInt64
+* "_Float": Float32
+* "_Double": Double
+* "_Variant": Variant (64 bit)
 * etc.
 
 Primitive types will not normally be used for Object Pointer tags, but are intended mostly for use by TagArray. If they are used for an Object Pointer, they will be interpreted as a memory object holding a single element of a given type (or a "boxed type"). These may be used for values or types which can't be represented directly in a tagged reference being coerced to object variant.
@@ -532,6 +558,7 @@ An implementation may be allowed to skip bounds checks, or to assume that the ba
 
 
 TagArray:
+<pre>
  TagArray_Pos {
    s32 size;		//number of array elements (Positive).
    u16 type;		//element type tag
@@ -544,6 +571,7 @@ TagArray:
    s32 base;		//base offset (Positive)
    u64 data_ty;		//Pointer to data area (and type)
  }
+</pre>
 
 In the positive case, the tagged-reference provides the complete offset, which is limited to 12 bits (or 4095 elements). If referenced by an Object Pointer reference, the positive case will assume a base offset of zero.
 
