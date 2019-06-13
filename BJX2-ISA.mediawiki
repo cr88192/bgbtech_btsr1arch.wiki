@@ -699,7 +699,7 @@ Instruction Space
 ** 24jj  LDIZ	#imm8u, DLR
 ** 25jj  LDIN	#imm8n, DLR
 ** 26jj  LDISH	#imm8u, DLR			//DLR=(DLR SHL 8)|Imm8u
-** 27nj ? ADD #imm3s, Rk
+** 27nj ? ADD #imm4u, Rk
 ** 28nd  MOVU.L	(SP, disp4u), Rn	//Stack-Relative ZX Load
 ** 29nj ? LDIZ #imm4u, Rk
 ** 2And  MOVU.L	(SP, disp4u), Rk	//Stack-Relative ZX Load
