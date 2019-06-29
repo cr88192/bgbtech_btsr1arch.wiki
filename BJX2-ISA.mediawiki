@@ -64,6 +64,9 @@ ABI: SoftFP
 * PBO or Base-Relocatable for boot image.
 * PBO for application binaries and libraries.
 
+Optional: GFP
+* GFP will implement a basic FPU via GPRs.
+
 
 ==== BJX2 Fix32 Profile ====
 
@@ -172,6 +175,8 @@ The JQ bit will effect the size of the address space:
 * JQ=1, Use 48/64 address space.
 ** Memory access will explicitly discard the high-order address bits.
 ** This will be AND'ed with the bit from MMCR.
+
+Setting the WEX Disable flag will cause WEX instructions to be executed as scalar instructions on cores with WEX support. On other cores this flag will be ignored. This flag may be set of cleared depending on the results of the WEXMD operation.
 
 
 === Special Restrictions ===
@@ -656,14 +661,14 @@ Except where noted otherwise, the 16-bit instruction forms are limited to the fi
 
 Instruction Space
 * 0zzz (Basic MOV.x Block)
-** 00nm  MOV.B	Rm, (Rn)
-** 01nm  MOV.W	Rm, (Rn)
-** 02nm  MOV.L	Rm, (Rn)
-** 03nm  MOV.Q	Rm, (Rn)
-** 04nm  MOV.B	Rm, (Rn, DLR)
-** 05nm  MOV.W	Rm, (Rn, DLR)
-** 06nm  MOV.L	Rm, (Rn, DLR)
-** 07nm  MOV.Q	Rm, (Rn, DLR)
+** 00nm  MOV.B	Rn, (Rm)
+** 01nm  MOV.W	Rn, (Rm)
+** 02nm  MOV.L	Rn, (Rm)
+** 03nm  MOV.Q	Rn, (Rm)
+** 04nm  MOV.B	Rn, (Rm, DLR)
+** 05nm  MOV.W	Rn, (Rm, DLR)
+** 06nm  MOV.L	Rn, (Rm, DLR)
+** 07nm  MOV.Q	Rn, (Rm, DLR)
 ** 08nm  MOV.B	(Rm), Rn
 ** 09nm  MOV.W	(Rm), Rn
 ** 0Anm  MOV.L	(Rm), Rn
@@ -689,21 +694,21 @@ Instruction Space
 ** 1Cnm  CMPEQ	Rm, Rn				//Rn==Rm (Low 32 Bits)
 ** 1Dnm  CMPHI	Rm, Rn				//Unsigned Rn GT Rm (Low 32 Bits)
 ** 1Enm  CMPGT	Rm, Rn				//Signed Rn GT Rm (Low 32 Bits)
-** 1Fnm -
+** 1Fnm  CMPGE	Rm, Rn
 
 * 2zzz
 ** 20dd  BRA	(PC, disp8s)		//Branch, PC=PC+(disp8s*2)
 ** 21dd  BSR	(PC, disp8s)		//Branch Subroutine
 ** 22dd  BT		(PC, disp8s)		//Branch True
 ** 23dd  BF		(PC, disp8s)		//Branch False
-** 24jj  LDIZ	#imm8u, DLR
-** 25jj  LDIN	#imm8n, DLR
+** 24jj /? LDIZ	#imm8u, DLR
+** 25jj /? LDIN	#imm8n, DLR
 ** 26jj  LDISH	#imm8u, DLR			//DLR=(DLR SHL 8)|Imm8u
-** 27nj ? ADD #imm4u, Rk
+** 27nj /? ADD	#imm4u, Rk
 ** 28nd  MOVU.L	(SP, disp4u), Rn	//Stack-Relative ZX Load
-** 29nj ? LDIZ #imm4u, Rk
+** 29nj /? LDIZ	#imm4u, Rk
 ** 2And  MOVU.L	(SP, disp4u), Rk	//Stack-Relative ZX Load
-** 2Bnj ? LDIN #imm4n, Rk
+** 2Bnj /? LDIN	#imm4n, Rk
 ** 2Cnj  CMPEQ	#imm4u, Rn			//Rn==Imm4, Zero Extend
 ** 2Dnj  CMPEQ	#imm4n, Rn			//Rn==Imm4, One Extend
 ** 2Enj  CMPGT	#imm4u, Rn			//Rn==Imm4, Zero Extend
@@ -765,10 +770,10 @@ Instruction Space
 ** 31n1  BSR	(PC, Rn)			//Branch Subroutine given by (PC, Rn)
 ** 31n2  BT		(PC, Rn)			//Branch if True to (PC, Rn)
 ** 31n3  BF		(PC, Rn)			//Branch if False to (PC, Rn)
-** 31n4  -
-** 31n5  -
-** 31n6  SHADQ	DLR, Rn			//Barrel Shift, Arithmetic
-** 31n7  SHLDQ	DLR, Rn			//Barrel Shift, Logical
+** 31n4 ? TST	Rn					//TST Rn, Rn
+** 31n5 ? TSTQ	Rn					//TSTQ Rn, Rn
+** 31n6  SHADQ	DLR, Rn				//Barrel Shift, Arithmetic
+** 31n7  SHLDQ	DLR, Rn				//Barrel Shift, Logical
 ** 31n8  PUSH	Rn
 ** 31n9  PUSH	Cn
 ** 31nA  POP	Rn
@@ -913,15 +918,33 @@ Instruction Space
 * 6zzz (Reserved)
 * 7zzz (Reserved)
 
+* 6zzz ? (Possible)
+** 60dd  -
+** 61dd  -
+** 62dd  -
+** 63dd  -
+** 64dd  -
+** 65dd  -
+** 66dd  -
+** 67dd  -
+** 68nj  ADD	#imm4u, Rk
+** 69nj  ADD	#imm4n, Rk
+** 6Anj  LDIZ	#imm4u, Rk
+** 6Bnj  LDIN	#imm4n, Rk
+** 6Cnj  CMPEQ	#imm4u, Rk			//Rn==Imm4, Zero Extend
+** 6Dnj  CMPEQ	#imm4n, Rk			//Rn==Imm4, One Extend
+** 6Enj  CMPGT	#imm4u, Rk			//Rn==Imm4, Zero Extend
+** 6Fnj  CMPGE	#imm4u, Rk			//Rn==Imm4, Zero Extend
+
 * 8zzz ( MOV.L 1000-rddd-nnnn-mmmm, r=Store/Load )
 ** 80nm  MOVU.L		(Rm), Rn
-** 81nm  MOV.L		Rm, (Rn,  4)
-** 82nm  MOV.L		Rm, (Rn,  8)
-** 83nm  MOV.L		Rm, (Rn, 12)
-** 84nm  MOV.L		Rm, (Rn, 16)
-** 85nm  MOV.L		Rm, (Rn, 20)
-** 86nm  MOV.L		Rm, (Rn, 24)
-** 87nm  MOV.L		Rm, (Rn, 28)
+** 81nm  MOV.L		Rn, (Rm,  4)
+** 82nm  MOV.L		Rn, (Rm,  8)
+** 83nm  MOV.L		Rn, (Rm, 12)
+** 84nm  MOV.L		Rn, (Rm, 16)
+** 85nm  MOV.L		Rn, (Rm, 20)
+** 86nm  MOV.L		Rn, (Rm, 24)
+** 87nm  MOV.L		Rn, (Rm, 28)
 ** 88nm  MOVU.L		(Rm, DLR), Rn
 ** 89nm  MOV.L		(Rm,  4), Rn
 ** 8Anm  MOV.L		(Rm,  8), Rn
@@ -932,10 +955,10 @@ Instruction Space
 ** 8Fnm  MOV.L		(Rm, 28), Rn
 
 * 9zzz (FPU Block)
-** 90nm  FMOV.S		FRm, (Rm)
-** 91nm  FMOV.D		FRm, (Rm)
-** 92nm  FMOV.S		FRm, (Rm, DLR)
-** 93nm  FMOV.D		FRm, (Rm, DLR)
+** 90nm  FMOV.S		FRn, (Rm)
+** 91nm  FMOV.D		FRn, (Rm)
+** 92nm  FMOV.S		FRn, (Rm, DLR)
+** 93nm  FMOV.D		FRn, (Rm, DLR)
 ** 94nm  FMOV.S		(Rm), FRn
 ** 95nm  FMOV.D		(Rm), FRn
 ** 96nm  FMOV.S		(Rm, DLR), FRn
@@ -985,9 +1008,9 @@ Major Ranges
 * F4zz_zzzz (Repeat F0zz, WEX2 Hint)
 * F5zz_zzzz (Repeat F1zz, WEX2 Hint)
 * F6zz_zzzz (Repeat F2zz, WEX2 Hint)
-* F7zz_zzzz (User Block, WEX2 Hint)
+* F7zz_zzzz (Repeat F3zz, WEX2 Hint)
 * F8Xn_jjjj (Some Imm16 Instructions)
-* F9zz_zzzz (Reserved)
+* F9Xn_jjjj (? Repeat F8zz, WEX2 Hint)
 * FAjj_jjjj (LDIZ Imm24, DLR)
 * FBjj_jjjj (LDIN Imm24, DLR)
 * FCzz_zzzz (48-bit)
@@ -1029,14 +1052,14 @@ F0zz Instruction Block:
 ** F0nm_0Gd2  /
 ** F0nm_0gd3  /
 ** F0nm_0Gd3  /
-** F0nm_0go4  MOV.B		Rm, (Rn, Ro)		//Q=0
-** F0nm_0Go4  LEA.B		Rm, (Rn, Ro)		//Q=1
-** F0nm_0go5  MOV.W		Rm, (Rn, Ro)		//Q=0
-** F0nm_0Go5  LEA.W		Rm, (Rn, Ro)		//Q=1
-** F0nm_0go6  MOV.L		Rm, (Rn, Ro)		//Q=0
-** F0nm_0Go6  LEA.L		Rm, (Rn, Ro)		//Q=1
-** F0nm_0go7  MOV.Q		Rm, (Rn, Ro)		//Q=0
-** F0nm_0Go7  LEA.Q		Rm, (Rn, Ro)		//Q=1
+** F0nm_0go4  MOV.B		Rn, (Rm, Ro)		//Q=0
+** F0nm_0Go4  LEA.B		(Rm, Ro), Rn		//Q=1
+** F0nm_0go5  MOV.W		Rn, (Rm, Ro)		//Q=0
+** F0nm_0Go5  LEA.W		(Rm, Ro), Rn		//Q=1
+** F0nm_0go6  MOV.L		Rn, (Rm, Ro)		//Q=0
+** F0nm_0Go6  LEA.L		(Rm, Ro), Rn		//Q=1
+** F0nm_0go7  MOV.Q		Rn, (Rm, Ro)		//Q=0
+** F0nm_0Go7  LEA.Q		(Rm, Ro), Rn		//Q=1
 ** F0nm_0gd8  /
 ** F0nm_0Gd8  /
 ** F0nm_0gd9  /
@@ -1141,10 +1164,27 @@ F0zz Instruction Block:
 
 *** F0nm_1eCC  -
 *** F0nm_1eDC  -
-*** F0nm_1eEC  -
-*** F0nm_1eFC  -
+*** F0nm_1eEC  CMP{Q}GE	Rm, Rn				//Signed Rn GE Rm
+*** F0nm_1eFC  CMP{Q}HS	Rm, Rn				//Unsigned Rn GE Rm
 
-** F0nm_1ezD
+** F0nm_1ezD ? (GFP, GPR FPU, Opt)
+*** F0nm_1e0D  FLDCF.D		Rm, Rn		//Load Convert Float32
+*** F0nm_1e1D  -
+*** F0nm_1e2D  FLDCI.D		Rm, Rn		//Load Convert Int
+*** F0nm_1e3D  FLDCH.D		Rm, Rn		//Load Convert Half (Low16)
+*** F0nm_1e4D  FSTCF.D		Rm, Rn		//Store Convert Float32
+*** F0nm_1e5D  -
+*** F0nm_1e6D  FSTCI.D		Rm, Rn		//Store Convert Int
+*** F0nm_1e7D  FSTCH.D		Rm, Rn		//Store Convert Half (Low16)
+*** F0nm_1e8D  FNEG.D		Rm, Rn		//Negate
+*** F0nm_1e9D  FABS.D		Rm, Rn		//Absolute
+*** F0nm_1eAD  FCMPEQ.D		Rm, Rn			//SR.T=(FRn EQ FRm)
+*** F0nm_1eBD  FCMPGT.D		Rm, Rn			//SR.T=(FRn GT FRm)
+*** F0nm_1eCD  -
+*** F0nm_1eDD  -
+*** F0nm_1eED  -
+*** F0nm_1eFD  -
+
 ** F0nm_1ezE  -
 ** F0nm_1ezF  -
 
@@ -1177,6 +1217,7 @@ F0zz Instruction Block:
 *** F011_3en0  BSR		(PC, Rn)
 *** F012_3en0  BT		(PC, Rn)
 *** F013_3en0  BF		(PC, Rn)
+*** F014_3en0  NOP3		Rn			//(WEX2) NOP with Register
 
 *** F018_3en0  PUSH		Rn
 *** F019_3en0  PUSH		Cn
@@ -1222,9 +1263,9 @@ F0zz Instruction Block:
 ** F0nm_5eo5  SHLD{Q}	Rm, Ro, Rn
 ** F0nm_5eo6  -
 ** F0nm_5eo7  -
-** F0nm_5eo8  -
-** F0nm_5eo9  -
-** F0nm_5eoA  -
+** F0nm_5go8 ? FADD.D	Rm, Ro, Rn			//(GFP) FADD
+** F0nm_5go9 ? FSUB.D	Rm, Ro, Rn			//(GFP) FSUB
+** F0nm_5goA ? FMUL.D	Rm, Ro, Rn			//(GFP) FMUL
 ** F0nm_5eoB  -
 ** F0nm_5goC  ADDS.L	Rm, Ro, Rn			//Rn=Rm+Ro, ADD 32-bit, Sign Extend
 ** F0nm_5GoC  ADDU.L	Rm, Ro, Rn			//Rn=Rm+Ro, ADD 32-bit, Zero Extend
@@ -1238,12 +1279,12 @@ F0zz Instruction Block:
 * F0zz_8zzz
 
 * F0ez_9zzz (FPU Block)
-** F0nm_9ed0 / FMOV.S		FRm, (Rm, disp5)
-** F0nm_9ed1 / FMOV.D		FRm, (Rm, disp5)
+** F0nm_9ed0  /
+** F0nm_9ed1  /
 ** F0nm_9eo2  FMOV.S		FRm, (Rm, Ro)
 ** F0nm_9eo3  FMOV.D		FRm, (Rm, Ro)
-** F0nm_9ed4 / FMOV.S		(Rm, disp5), FRn
-** F0nm_9ed5 / FMOV.D		(Rm, disp5), FRn
+** F0nm_9ed4  /
+** F0nm_9ed5  /
 ** F0nm_9eo6  FMOV.S		(Rm, Ro), FRn
 ** F0nm_9eo7  FMOV.D		(Rm, Ro), FRn
 ** F0nm_9go8  FADD			FRm, FRo, FRn
@@ -1289,16 +1330,16 @@ F0zz Instruction Block:
 F1zz Instruction Block:
 
 * F1nm_Xeii  (MOV Disp9 Block)
-** F1nm_0gdd  MOV.B		Rm, (Rn, disp9u)
+** F1nm_0gdd  MOV.B		Rn, (Rm, disp9u)
 ** F1nm_0Gdd  LEA.B		(Rm, disp9u), Rn
-** F1nm_1gdd  MOV.W		Rm, (Rn, disp9u)
+** F1nm_1gdd  MOV.W		Rn, (Rm, disp9u)
 ** F1nm_1Gdd  LEA.W		(Rm, disp9u), Rn
-** F1nm_2gdd  MOV.L		Rm, (Rn, disp9u)
+** F1nm_2gdd  MOV.L		Rn, (Rm, disp9u)
 ** F1nm_2Gdd  LEA.L		(Rm, disp9u), Rn
-** F1nm_3gdd  MOV.Q		Rm, (Rn, disp9u)
+** F1nm_3gdd  MOV.Q		Rn, (Rm, disp9u)
 ** F1nm_3Gdd  LEA.Q		(Rm, disp9u), Rn
-** F1nm_4gdd  FMOV.S	FRm, (Rm, disp9u)	//(FPU)
-** F1nm_5gdd  FMOV.D	FRm, (Rm, disp9u)	//(FPU)
+** F1nm_4gdd  FMOV.S	FRn, (Rm, disp9u)	//(FPU)
+** F1nm_5gdd  FMOV.D	FRn, (Rm, disp9u)	//(FPU)
 ** F1nm_6gdd  FMOV.S	(Rm, disp9u), FRn	//(FPU)
 ** F1nm_7gdd  FMOV.D	(Rm, disp9u), FRn	//(FPU)
 ** F1nm_8gdd  MOV.B		(Rm, disp9u), Rn
@@ -1353,9 +1394,9 @@ F2zz Instruction Block  (Imm9 Block, New):
 * F2nz_Bejj
 
 * F2nz_Cfjj
-** F2n0_Cfjj ? MOV{D}	#imm10u, Rn				//Alt (WEX2)
-** F2n1_Cfjj ? MOV{D}	#imm10n, Rn				//Alt (WEX2)
-** F2n2_Cfjj  -
+** F2n0_Cfjj ? LDIZ{D}	#imm10u, Rn				//Alt (WEX2)
+** F2n1_Cfjj ? LDIN{D}	#imm10n, Rn				//Alt (WEX2)
+** F2n2_Cfjj ? LDISH	#imm8u, Rn				//Rn=(Rn<<8)|Imm8 (WEX2)
 ** F2n3_Cfjj  -
 ** F2n4_Cfjj  TST{Q}	#imm10u, Rn				//SR.T=!(Imm AND Rn)
 ** F2n5_Cfjj  TST{Q}	#imm10n, Rn				//SR.T=!(Imm AND Rn)
@@ -1391,13 +1432,17 @@ F8zz Instruction Block:
 * F87n_iiii  LDISH16	#imm16u, Rk		//R16..R31
 * F88n_iiii  -
 * F89n_iiii  -
-* F8Ai_iiii  -
-* F8Bi_iiii  -
+* F8An_iiii  -
+* F8Bn_iiii  -
 * F8Cn_iiii  -
 * F8Dn_iiii  -
 * F8En_iiii  -
 * F8Fn_iiii  -
 
+(Possible) The F9zz block will repeat the F8zz block, but with the primary difference that F9zz will indicate a WEX2 form.
+
+
+==== FAzz/FBzz Instruction Block ====
 
 FAzz/FBzz Instructions:
 
@@ -1412,21 +1457,21 @@ These forms are not available in Fixed-Length or Lite Profiles.
 
 * FC0z_zzzz_zzzz  (Extended Opcode Space)
 
-** FC0g_00nm_dddd ? MOV.B Rm, (Rn, disp17s)
+** FC0g_00nm_dddd ? MOV.B Rn, (Rm, disp17s)
 ** FC0G_00nm_dddd ? LEA.B (Rm, disp17s), Rn
-** FC0g_01nm_dddd ? MOV.W Rm, (Rn, disp17s)
+** FC0g_01nm_dddd ? MOV.W Rn, (Rm, disp17s)
 ** FC0G_01nm_dddd ? LEA.W (Rm, disp17s), Rn
-** FC0g_02nm_dddd ? MOV.L Rm, (Rn, disp17s)
+** FC0g_02nm_dddd ? MOV.L Rn, (Rm, disp17s)
 ** FC0G_02nm_dddd ? LEA.L (Rm, disp17s), Rn
-** FC0g_03nm_dddd ? MOV.Q Rm, (Rn, disp17s)
+** FC0g_03nm_dddd ? MOV.Q Rn, (Rm, disp17s)
 ** FC0G_03nm_dddd ? LEA.Q (Rm, disp17s), Rn
-** FC0g_04nm_sodd ? MOV.B Rm, (Rn, Ro*Sc, disp8)		//(SCIXD)
+** FC0g_04nm_sodd ? MOV.B Rn, (Rm, Ro*Sc, disp8)		//(SCIXD)
 ** FC0G_04nm_sodd ? LEA.B (Rm, Ro*Sc, disp8), Rn		//(SCIXD)
-** FC0g_05nm_sodd ? MOV.W Rm, (Rn, Ro*Sc, disp8)		//(SCIXD)
+** FC0g_05nm_sodd ? MOV.W Rn, (Rm, Ro*Sc, disp8)		//(SCIXD)
 ** FC0G_05nm_sodd ? LEA.W (Rm, Ro*Sc, disp8), Rn		//(SCIXD)
-** FC0g_06nm_sodd ? MOV.L Rm, (Rn, Ro*Sc, disp8)		//(SCIXD)
+** FC0g_06nm_sodd ? MOV.L Rn, (Rm, Ro*Sc, disp8)		//(SCIXD)
 ** FC0G_06nm_sodd ? LEA.L (Rm, Ro*Sc, disp8), Rn		//(SCIXD)
-** FC0g_07nm_sodd ? MOV.Q Rm, (Rn, Ro*Sc, disp8)		//(SCIXD)
+** FC0g_07nm_sodd ? MOV.Q Rn, (Rm, Ro*Sc, disp8)		//(SCIXD)
 ** FC0G_07nm_sodd ? LEA.Q (Rm, Ro*Sc, disp8), Rn		//(SCIXD)
 ** FC0e_08nm_dddd ? MOV{U}.B (Rm, disp17s), Rn
 ** FC0e_09nm_dddd ? MOV{U}.W (Rm, disp17s), Rn
@@ -1544,14 +1589,91 @@ These forms are not available in Fixed-Length or Lite Profiles.
 Note that 32 bit immediates and displacements will be encoded in low-high order such that the value in-memory has the proper little-endian byte ordering.
 
 
-=== Wide Execution 2 (Possible) ===
+=== Wide Execution 2 (Optional) ===
 
 WEX2 Would be based around 32-bit instructions, where:
-* F0zz..F3zz represent the last instruction in a series.
+* F0zz..F3zz represent the last instruction in a block.
 * F4zz..F7zz represent an instruction which may execute in parallel.
 
 * A scalar implementation will treat F4zz..F7zz as equivalent to F0zz..F3zz.
-* There isn't a predefined maximum to the length of a series.
+* There isn't a predefined maximum to the length of a block.
 ** The core will limit it to the maximum it supports.
-** Dependencies between instructions in a series are not allowed.
-** A series also does not require parallel execution.
+** Dependencies between instructions in a block are not allowed.
+** A block also does not require parallel execution.
+
+Operations will be required to be valid both when executed in scalar and parallel orderings. In scalar ordering, the results of operations may be written in the sequential order of the instructions. In parallel ordering, writeback may not necessarily take place until after the end of the block.
+
+
+Instructions operating in parallel will be organized into lanes.
+The lanes will be encoded in reverse order, with the last instruction being 'Lane 1'. All scalar operations will take place in Lane 1.
+
+For example":
+* F4zz_zzzz F4yy_yyyy F0xx_xxxx
+* Will have X in Lane 1, Y in Lane 2, and Z in Lane 3.
+
+
+Operations which need to read the value from Rn will overlap with Lane 2, and will consume the Ro port for this lane (in scalar ops). In WEX, an operation may Lane 2 with such an operation if its Ro matches the Rn in Lane 1 (otherwise, the results are undefined).
+
+For implementations with 3 or more lanes, putting a NOP3 instruction in Lane 2 with the Rn from Lane 1 will allow running other instructions in parallel with such an operation (such as a memory store). For a 2 lane implementation, operations which need 3 ports will typically be scalar-only ops.
+
+This restriction is to allow WEX to be implemented with 2 register read ports per lane.
+
+
+WEX2 Would be based around 32-bit instructions, where:
+* F0zz..F3zz, represent the last instruction in a series.
+* F4zz..F7zz, represent an instruction which may execute in parallel.
+* F8zz/F9zz, may be used for Imm16 ops.
+* FAzz..FFzz, are not allowed in a WEX2 construct (Scalar Only).
+* E0zz..EFzz, Conditional ops are Scalar Only.
+
+Within a scalar implementation, F4zz..F7zz will be functionally equivalent to instructions in the F0zz..F3zz range. 
+
+
+==== WEX2 Profiles ====
+
+Thoughts:
+* WEX2 may have "profiles".
+* If the profiles are not compatible between the program and core:
+** The core may be told to disable WEX2 via an SR flag.
+** The code in question is to be executed as scalar code.
+* Narrower layouts are still allowed in wider profiles.
+** However, going wider than the specified profile is not allowed.
+* Currently, only 32-bit instruction forms are allowed in WEX constructs.
+
+
+The "WEXMD #imm4" instruction will indicate the WEX2 Profile. It will update the SR bits as appropriate for the given profile.
+* This instruction will either enable or disable WEX based on the result.
+* If WEX is not supported on the core, it will be treated as a NOP.
+* No WEX forms will be allowed within the following 3 instructions.
+
+
+Profile 0: No WEX.
+* Only scalar instructions are to be used.
+* Use of F4zz..F7zz is invalid in this mode.
+
+Profile 1: Dual Lane ALU, Single IO Lane.
+* YYYY_YYYY XXXX_XXXX
+* Second lane precedes first lane.
+* Second lane only has ALU ops.
+
+Profile 2: Triple Lane ALU, Single IO Lane.
+* ZZZZ_ZZZZ YYYY_YYYY XXXX_XXXX
+* Lanes are in a 3/2/1 ordering.
+* The second and third lanes only have ALU ops.
+
+Many instructions will only exist in the first lane:
+* Memory operations
+* Branch operations
+* Compare operations
+* Integer multiply
+* ...
+
+The first lane will also be the primary lane for scalar operations, and as such will have full access to the instruction set, albeit with some restrictions as to which operations are allowed to exist in the other lanes.
+
+The result is that the second and third lanes will only have a subset of ALU operations available:
+* ADD, SUB, AND, OR, XOR, MOV, ...
+* SHAD, SHLD
+* LDIZ, LDIN (in forms which are encodable).
+
+The processor may behave in an implementation specific manner when faced with combinations of instructions which are not defined for the given active profile.
+
