@@ -175,6 +175,8 @@ Clear the SR.T flag.
 * 1Cnm       CMPEQ		Rm, Rn
 * 2Cnj       CMPEQ		#imm4u, Rn
 * 2Dnj       CMPEQ		#imm4n, Rn
+* 6Cnj       CMPEQ		#imm4u, Rk
+* 6Dnj       CMPEQ		#imm4n, Rk
 * F0nm_1gC9  CMPEQ		Rm, Rn
 * F2nC_Cgjj  CMPEQ		#imm9u, Rn
 * F2nD_Cgjj  CMPEQ		#imm9n, Rn
@@ -190,8 +192,11 @@ The contents of SR.S, and SR.PQRO are undefined following this operation.
 
 === CMPGE ===
 
+* 1Fnm       CMPGE	Rm, Rn
 * 2Fnj       CMPGE	#imm4u, Rn
-* 36nE       CMPGE	DLR, Rn
+* 36nE     / CMPGE	DLR, Rn
+* 6Fnj       CMPGE	#imm4u, Rk
+* F0nm_1gEC  CMPGE	Rm, Rn				//Signed Rn GE Rm
 * F2nA_Cgjj  CMPGE	#imm9u, Rn
 * F2nB_Cgjj  CMPGE	#imm9n, Rn
 
@@ -207,6 +212,7 @@ The contents of SR.S, and SR.PQRO are undefined following this operation.
 
 * 1Enm       CMPGT	Rm, Rn
 * 2Enj       CMPGT	#imm4u, Rn
+* 6Enj       CMPGT	#imm4u, Rk
 * F0nm_1gE9  CMPGT	Rm, Rn
 * F2nE_Cgjj  CMPGT	#imm9u, Rn
 * F2nF_Cgjj  CMPGT	#imm9n, Rn
@@ -237,6 +243,7 @@ The contents of SR.S, and SR.PQRO are undefined following this operation.
 === CMPHS ===
 
 * 36nD       CMPHS	DLR, Rn
+* F0nm_1gFC  CMPHS	Rm, Rn				//Unsigned Rn GE Rm
 * F2n6_Cgjj  CMPHS	#imm9u, Rn
 * F2n7_Cgjj  CMPHS	#imm9n, Rn
 
@@ -248,10 +255,10 @@ This updates SR.T based on the result of the comparison.
 The contents of SR.S, and SR.PQRO are undefined following this operation.
 
 
-=== CMPPL ===
+=== CMPPL (Drop) ===
 
-* 31nC       CMPPL	Rn
-* F01C_3en0  CMPPL	Rn		//Fix32
+* 31nC      / CMPPL	Rn
+* F01C_3en0 / CMPPL	Rn		//Fix32
 
 SR.T=(Rn GT 0)
 
@@ -263,11 +270,13 @@ For the unsigned case, this decates to comparing that the value is not equal to 
 This updates SR.T based on the result of the comparison.
 The contents of SR.S, and SR.PQRO are undefined following this operation.
 
+Drop: Same effect can be achieved with "CMPGT #0, Rm".
 
-=== CMPPZ ===
 
-* 31nD       CMPPZ	Rn
-* F01D_3en0  CMPPZ	Rn		//Fix32
+=== CMPPZ (Drop) ===
+
+* 31nD      / CMPPZ	Rn
+* F01D_3en0 / CMPPZ	Rn		//Fix32
 
 SR.T=(Rn GE 0)
 
@@ -278,6 +287,8 @@ For the unsigned case, the result would always be true.
 
 This updates SR.T based on the result of the comparison.
 The contents of SR.S, and SR.PQRO are undefined following this operation.
+
+Drop: Same effect can be achieved with "CMPGE #0, Rm".
 
 
 === CMPQEQ ===
@@ -298,6 +309,7 @@ The contents of SR.S, and SR.PQRO are undefined following this operation.
 
 === CMPQGE ===
 
+* F0nm_1GEC  CMPQGE		Rm, Rn
 * F2nA_CGjj  CMPQGE		#imm9u, Rn
 * F2nB_CGjj  CMPQGE		#imm9n, Rn
 
@@ -341,7 +353,7 @@ The contents of SR.S, and SR.PQRO are undefined following this operation.
 
 === CMPQHS ===
 
-* F0nm_1GDD  CMPQHS		Rm, Rn
+* F0nm_1GFC  CMPQHS		Rm, Rn
 * F2n6_CGjj  CMPQHS		#imm9u, Rn
 * F2n7_CGjj  CMPQHS		#imm9n, Rn
 
@@ -416,7 +428,7 @@ This instruction is invalid outside of an ISR. Its behavior is undefined, but sh
 === LEA.B ===
 
 * 4Cnm            LEA.B		(Rm, DLR), Rn
-* F0nm_0Go4       LEA.B		Rm, (Rn, Ro)
+* F0nm_0Go4       LEA.B		(Rm, Ro), Rn
 * F1nm_0Gdd       LEA.B		(Rm, disp9u), Rn
 * FC27_4ndd_dddd  LEA.B		(PC, disp24s), Rn	//PC-Rel Load
 
@@ -430,7 +442,7 @@ Note that the effective precision of LEA will be relative to the size of the add
 === LEA.L ===
 
 * 4Enm       LEA.L	(Rm, DLR), Rn
-* F0nm_0Go6  LEA.L	Rm, (Rn, Ro)
+* F0nm_0Go6  LEA.L	(Rm, Ro), Rn
 * F1nm_2Gdd  LEA.L	(Rm, disp9u), Rn
 
 Load the effective address of the Base register added to the scaled displacement and store the result into the destination register.
@@ -441,7 +453,7 @@ This will use a scale factor of 4.
 === LEA.Q ===
 
 * 4Fnm       LEA.Q	(Rm, DLR), Rn
-* F0nm_0Go7  LEA.Q	Rm, (Rn, Ro)
+* F0nm_0Go7  LEA.Q	(Rm, Ro), Rn
 * F1nm_3Gdd  LEA.Q	(Rm, disp9u), Rn
 
 Load the effective address of the Base register added to the scaled displacement and store the result into the destination register.
@@ -452,7 +464,7 @@ This will use a scale factor of 8.
 === LEA.W ===
 
 * 4Dnm       LEA.W	(Rm, DLR), Rn
-* F0nm_0Go5  LEA.W	Rm, (Rn, Ro)
+* F0nm_0Go5  LEA.W	(Rm, Ro), Rn
 * F1nm_1Gdd  LEA.W	(Rm, disp9u), Rn
 
 Load the effective address of the Base register added to the scaled displacement and store the result into the destination register.
@@ -463,15 +475,15 @@ This will use a scale factor of 2.
 === LDIN / LDIZ ===
 
 Targeting R0/DLR:
-* 24jj       LDIZ	#imm8u, DLR
-* 25jj       LDIN	#imm8n, DLR
+* / 24jj       LDIZ	#imm8u, DLR
+* / 25jj       LDIN	#imm8n, DLR
 * Ajjj       LDIZ	#imm12u, DLR
 * Bjjj       LDIN	#imm12n, DLR
 * FAjj_jjjj	 LDIZ	#imm24u, DLR		//Zero Extend
 * FBjj_jjjj	 LDIN	#imm24n, DLR		//One Extend
 
 Targeting GPRs:
-* Dnii            LDI		#imm8s, Rn		//Rn=Imm8
+* Dnii            LDI		#imm8s, Rn		//Rn=Imm8s
 * F2n0_Chjj       LDIZ		#imm10u, Rn		//(WEX2), Rn=Imm10u
 * F2n0_CHjj       LDIZD		#imm10u, Rn		//(WEX2), Rn=Imm10u (Hi=Undef)
 * F2n1_Chjj       LDIN		#imm10n, Rn		//(WEX2), Rn=Imm10n
@@ -482,8 +494,8 @@ Targeting GPRs:
 * F83n_iiii       LDIN		#imm16n, Rk
 * FCEn_iiii_iiii  LDIZ		#imm32u, Rn
 * FDEn_iiii_iiii  LDIZ		#imm32u, Rk
-* FCFn_iiii_iiii  LDIN		#imm32n, Rn		//R0..R15
-* FDFn_iiii_iiii  LDIN		#imm32n, Rk		//R16..R31
+* FCFn_iiii_iiii  LDIN		#imm32n, Rn
+* FDFn_iiii_iiii  LDIN		#imm32n, Rk
 
 Load an 8, 12, or 24 bit value into DLR.
 Load an 8, 10, 16, or 32 bit value into a GPR.
@@ -495,19 +507,22 @@ LDIN will extend the value with ones up to the size of the register.
 
 === LDISH ===
 
-* 26jj LDISH	#imm8u, DLR
+* 26jj       LDISH	#imm8u, DLR
+* F2n2_Chjj  LDISH	#imm8u, Rn
 
 Load Immediate with Shift.
 
 The value in DLR is shifted left 8 bits, and the immediate value is coppied into the low bits.
+
+The 32-bit encoding is mostly intended for use with WEX2. The high 2 bits of the imm10 field are reserved and must be zero.
 
 
 === LDISH16 ===
 
 * 30A0       LDISH16	#0x0000, DLR
 * 30B0       LDISH16	#0xFFFF, DLR
-* F86n_iiii  LDISH16	#imm16u, Rn		//R0..R15
-* F87n_iiii  LDISH16	#imm16u, Rk		//R16..R31
+* F86n_iiii  LDISH16	#imm16u, Rn
+* F87n_iiii  LDISH16	#imm16u, Rk
 
 Load Immediate with Shift.
 
@@ -539,15 +554,15 @@ Move a value from the source to the destination register.
 
 === MOV.B ===
 
-* 00nm            MOV.B		Rm, (Rn)
-* 04nm            MOV.B		Rm, (Rn, DLR)		//(Rn==0): PC-Rel
+* 00nm            MOV.B		Rn, (Rm)
+* 04nm            MOV.B		Rn, (Rm, DLR)		//(Rn==0): PC-Rel
 * 08nm            MOV.B		(Rm), Rn
 * 0Cnm            MOV.B		(Rm, DLR), Rn		//(Rm==0): PC-Rel
-* F0nm_0go4       MOV.B		Rm, (Rn, Ro)		//Q=0	//(Rn==0): PC-Rel
+* F0nm_0go4       MOV.B		Rn, (Rm, Ro)		//Q=0	//(Rn==0): PC-Rel
 * F0nm_0goC       MOV.B		(Rm, Ro), Rn		//Q=0	//(Rm==0): PC-Rel
-* F1nm_0gdd       MOV.B		Rm, (Rn, disp9u)
+* F1nm_0gdd       MOV.B		Rn, (Rm, disp9u)
 * F1nm_8gdd       MOV.B		(Rm, disp9u), Rn
-* FC0g_00nm_dddd  MOV.B		Rm, (Rn, disp17s)
+* FC0g_00nm_dddd  MOV.B		Rn, (Rm, disp17s)
 * FC0g_08nm_dddd  MOV.B		(Rm, disp17s), Rn
 * FC27_0ndd_dddd  MOV.B		Rn, (PC, disp24s)	//PC-Rel Store (R0..R15)
 * FC27_8ndd_dddd  MOV.B		(PC, disp24s), Rn	//PC-Rel Load (R0..R15)
@@ -560,19 +575,19 @@ The byte is sign extended to the size of the register.
 
 === MOV.L ===
 
-* 02nm            MOV.L		Rm, (Rn)
-* 06nm            MOV.L		Rm, (Rn, DLR)		//(Rn==0): PC-Rel
+* 02nm            MOV.L		Rn, (Rm)
+* 06nm            MOV.L		Rn, (Rm, DLR)		//(Rn==0): PC-Rel
 * 0Anm            MOV.L		(Rm), Rn
 * 0Enm            MOV.L		(Rm, DLR), Rn		//(Rm==0): PC-Rel
 * 40nd            MOV.L		Rn, (SP, disp4u)	//Stack-Relative Store
 * 42nd            MOV.L		Rk, (SP, disp4u)	//Stack-Relative Store
 * 44nd            MOV.L		(SP, disp4u), Rn	//Stack-Relative Load
 * 46nd            MOV.L		(SP, disp4u), Rk	//Stack-Relative Load
-* F0nm_0go6       MOV.L		Rm, (Rn, Ro)		//(Rn==0): PC-Rel
+* F0nm_0go6       MOV.L		Rn, (Rm, Ro)		//(Rn==0): PC-Rel
 * F0nm_0goE       MOV.L		(Rm, Ro), Rn		//(Rm==0): PC-Rel
-* F1nm_2gdd       MOV.L		Rm, (Rn, disp9u)
+* F1nm_2gdd       MOV.L		Rn, (Rm, disp9u)
 * F1nm_Agdd       MOV.L		(Rm, disp9u), Rn
-* FC0g_02nm_dddd  MOV.L		Rm, (Rn, disp17s)
+* FC0g_02nm_dddd  MOV.L		Rn, (Rm, disp17s)
 * FC0g_0Anm_dddd  MOV.L		(Rm, disp17s), Rn
 * FC27_2ndd_dddd  MOV.L		Rn, (PC, disp24s)	//PC-Rel Store
 * FC27_Andd_dddd  MOV.L		(PC, disp24s), Rn	//PC-Rel Load
@@ -588,19 +603,19 @@ For example, F0-28 and F1-2 could both achieve a similar purpose, so don't need 
 
 === MOV.Q ===
 
-* 03nm            MOV.Q		Rm, (Rn)
-* 07nm            MOV.Q		Rm, (Rn, DLR)
+* 03nm            MOV.Q		Rn, (Rm)
+* 07nm            MOV.Q		Rn, (Rm, DLR)
 * 0Bnm            MOV.Q		(Rm), Rn
 * 0Fnm            MOV.Q		(Rm, DLR), Rn
 * 41nd            MOV.Q		Rn, (SP, disp4u)
 * 43nd            MOV.Q		Rk, (SP, disp4u)
 * 45nd            MOV.Q		(SP, disp4u), Rn
 * 47nd            MOV.Q		(SP, disp4u), Rk
-* F0nm_0go7       MOV.Q		Rm, (Rn, Ro)
+* F0nm_0go7       MOV.Q		Rn, (Rm, Ro)
 * F0nm_0goF       MOV.Q		(Rm, Ro), Rn
-* F1nm_3gdd       MOV.Q		Rm, (Rn, disp9u)
+* F1nm_3gdd       MOV.Q		Rn, (Rm, disp9u)
 * F1nm_Bgdd       MOV.Q		(Rm, disp9u), Rn
-* FC0g_03nm_dddd  MOV.Q		Rm, (Rn, disp17s)
+* FC0g_03nm_dddd  MOV.Q		Rn, (Rm, disp17s)
 * FC0g_0Bnm_dddd  MOV.Q		(Rm, disp17s), Rn
 * FC27_3ndd_dddd  MOV.Q		Rn, (PC, disp24s)
 * FC27_Bndd_dddd  MOV.Q		(PC, disp24s), Rn
@@ -612,15 +627,15 @@ Load or store a QWord to/from memory.
 
 === MOV.W ===
 
-* 01nm            MOV.W		Rm, (Rn)
-* 05nm            MOV.W		Rm, (Rn, DLR)
+* 01nm            MOV.W		Rn, (Rm)
+* 05nm            MOV.W		Rn, (Rm, DLR)
 * 09nm            MOV.W		(Rm), Rn
 * 0Dnm            MOV.W		(Rm, DLR), Rn
-* F0nm_0go5       MOV.W		Rm, (Rn, Ro)
+* F0nm_0go5       MOV.W		Rn, (Rm, Ro)
 * F0nm_0goD       MOV.W		(Rm, Ro), Rn
-* F1nm_1gdd       MOV.W		Rm, (Rn, disp9u)
+* F1nm_1gdd       MOV.W		Rn, (Rm, disp9u)
 * F1nm_9gdd       MOV.W		(Rm, disp9u), Rn
-* FC0e_01nm_dddd  MOV.W		Rm, (Rn, disp17s)
+* FC0e_01nm_dddd  MOV.W		Rn, (Rm, disp17s)
 * FC0g_09nm_dddd  MOV.W		(Rm, disp17s), Rn
 * FC27_1ndd_dddd  MOV.W		Rn, (PC, disp24s)
 * FC27_9ndd_dddd  MOV.W		(PC, disp24s), Rn
@@ -1434,6 +1449,7 @@ Partial Register Move. These MOV part of the bits from Rm into Rn, while leaving
 * F0nm_1g0A  PADD.W		Rm, Rn		//(GSV) Packed ADD Word
 * F0nm_1G0A  PADD.L		Rm, Rn		//(GSV) Packed ADD DWord
 * F0nm_1g5A  PADD.H		Rm, Rn		//(GSV) Packed ADD Half
+* F0nm_1G5A  PADD.F		Rm, Rn		//(GSV) Packed ADD Float
 
 Add Packed Elements.
 
@@ -1449,9 +1465,9 @@ Each element from Rm is added to the corresponding element of Rn.
 * F0nm_1qEA  PCMPGT.H	Rm, Rn		//Pack Compare Half, Greater
 
 * F0nm_1PCA  PCMPEQ.L	Rm, Rn		//Pack Compare DWord, Equal
+* F0nm_1QCA  PCMPEQ.F	Rm, Rn		//Pack Compare Float32, Equal
 * F0nm_1PDA  PCMPHI.L	Rm, Rn		//Pack Compare DWord, Above
 * F0nm_1PEA  PCMPGT.L	Rm, Rn		//Pack Compare DWord, Greater
-* F0nm_1QCA  PCMPEQ.F	Rm, Rn		//Pack Compare Float32, Equal
 * F0nm_1QEA  PCMPGT.F	Rm, Rn		//Pack Compare Float32, Greater
 
 Packed Compare.
@@ -1469,6 +1485,7 @@ Note that bits other than those defined for the comparison will be undefined fol
 === PMUL.H (GSV) ===
 
 * F0nm_1g7A  PMUL.H		Rm, Rn				//(GSV) Packed MUL Half
+* F0nm_1G7A  PMUL.F		Rm, Rn				//(GSV) Packed MUL Float
 
 Multiply the packed Half-Float values in Rm and Rn, storing the result in Rn.
 
@@ -1487,6 +1504,7 @@ The DHR register is updated with the high words of each packed multiply.
 * F0nm_1g1A  PSUB.W		Rm, Rn		//(GSV) Packed SUB Word
 * F0nm_1G1A  PSUB.L		Rm, Rn		//(GSV) Packed SUB DWord
 * F0nm_1g6A  PSUB.H		Rm, Rn		//(GSV) Packed SUB Half
+* F0nm_1G6A  PSUB.F		Rm, Rn		//(GSV) Packed SUB Float
 
 Subtract Packed Elements.
 
@@ -1543,5 +1561,98 @@ SWAP.x will exchange a the low element with another element, whereas SWCP.x will
 
 Other than the first element, the others will be labeled as Low, Middle, and High. Low will correspond to the lower-order bits of the register, and High will correspond with the higher order bits.
 
+
+
+== GFP Instructions (GPR FPU Ops, Optional) ==
+
+GFP will perform FPU operations with GPRs instead of dedicated FPRs.
+GFP exists as an alternative, potentially lower-cost, form of the FPU.
+
+
+=== FABS (GFP) ===
+
+* F0nm_1e9D  FABS		Rm, Rn		//Absolute
+
+Get the absolute value of the double precision value in Rm and store the result in Rn. This effectively amounts to clearing bit 63 and leaving the other bits unchanged.
+
+
+=== FADD (GFP) ===
+
+* F0nm_5go8  FADD		Rm, Ro, Rn			//(GFP) FADD
+
+Add the double precision value in Ro to the value from Rm and store the resulting value in Rn.
+
+
+=== FCMPEQ (GFP) ===
+
+* F0nm_1eAD  FCMPEQ		Rm, Rn			//SR.T=(Rn EQ Rm)
+
+Compare the double precision values in Rm and Rn for equality, setting SR.T if both values are equal, otherwise clearing SR.T.
+
+If either value encodes a NaN, SR.T will be cleared.
+
+
+=== FCMPGT (GFP) ===
+
+* F0nm_1eBD  FCMPGT		Rm, Rn			//SR.T=(Rn GT Rm)
+
+Compare if the double precision value in Rn is greated than the value in Rm, setting SR.T if this is the case, and clearing otherwise.
+
+If either value is NaN, the resulting state of SR.T is undefined.
+
+
+=== FLDCx (GFP) ===
+
+* F0nm_1e0D  FLDCF		Rm, Rn		//Load Convert Float32 (Low Bits, ZX)
+* F0nm_1e1D  FLDCHF		Rm, Rn		//Load Convert Float32 (High Bits)
+* F0nm_1e2D  FLDCI		Rm, Rn		//Load Convert Int
+* F0nm_1e3D  FLDCH		Rm, Rn		//Load Convert Half (Low16)
+
+Load and convert the value from Rm and store the resulting double precision value in Rn.
+
+FLDCF will pull a single precision value from the low 32 bits of Rm.
+FLDCHF will pull a single precision value from the high 32 bits of Rm.
+
+FLDCI will pull a 64-bit integer value from Rm.
+FLDCH will pull a 16-bit half-float value from Rm.
+
+
+=== FMUL (GFP) ===
+
+* F0nm_5goA  FMUL		Rm, Ro, Rn			//(GFP) FMUL
+
+Multiply the double precision value in Ro with the value from Rm and store the resulting value in Rn.
+
+
+=== FNEG (GFP) ===
+
+* F0nm_1e8D  FNEG		Rm, Rn		//Negate
+
+Negate the value of the double precision value in Rm and store the result in Rn. This effectively amounts to inverting bit 63 and leaving the other bits unchanged.
+
+
+=== FSTCx (GFP) ===
+
+* F0nm_1e4D  FSTCF		Rm, Rn		//Store Convert Float32 (Low Bits, ZX)
+* F0nm_1e5D  FSTCHF		Rm, Rn		//Store Convert Float32 (High Bits)
+* F0nm_1e6D  FSTCI		Rm, Rn		//Store Convert Int
+* F0nm_1e7D  FSTCH		Rm, Rn		//Store Convert Half (Low16)
+
+Convert the double precision value from Rm into the destination value and store the result in Rn.
+
+FSTCF will produce a single precision float, which will be stored into the low 32 bits of the destination register. The high 32 bits of the register will be set to zero.
+
+FSTCHF will produce a single precision float, which will be stored into the high 32 bits of the destination register. The low 32 bits of Rn will be kept unmodified.
+
+FSTCI will produce a 64-bit integer output with truncation towards zero.
+
+FSTCH will produce a half precision float, which will be stored into the low 16 bits of the destination register. The high 48 bits of the register will be set to zero.
+
+
+=== FSUB (GFP) ===
+
+* F0nm_5go9  FSUB		Rm, Ro, Rn			//(GFP) FSUB
+
+Subtract the double precision value in Ro from the value from Rm and store the resulting value in Rn.
 
 
