@@ -1,3 +1,6 @@
+This spec reflects an older/historical version of the ISA, and does not reflect the ISA in its current form.
+
+
 == Instructions Organized by Name with Descriptions ==
 
 Register Aliases:
