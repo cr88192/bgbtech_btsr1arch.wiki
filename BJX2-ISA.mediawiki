@@ -47,7 +47,7 @@ BJX2 Basic Profile
 * Will support 16, 32, and 48 bit instruction encodings.
 * Support for GSV, GFP, and JCMP is optional.
 * Will not support MULQ.
-* Will not support WEX.
+* Support for WEX is optional.
 
 ABI: HardFP, Base-Relocatable.
 
@@ -60,7 +60,7 @@ BJX2 Lite Profile
 * Will not support GSV, JCMP, or most other optional features.
 * Will support 16 and 32 bit instruction encodings.
 * Will not support 48 bit instruction encodings.
-* Will not support WEX.
+* Support for WEX is optional.
 
 ABI: SoftFP
 * Absolute Addressing for ROM
@@ -557,8 +557,8 @@ Predicated Ranges will exist:
 * E7zz_zzzz (Execute if False, Repeats F3)
 * E8zz_zzzz (Execute if True, Repeats F8)
 * E9zz_zzzz (Execute if False, Repeats F8)
-* EAzz_zzzz (Reserved)
-* EBzz_zzzz (Reserved)
+* EAzz_zzzz (Optional, PrWEX Block, Execute if True)
+* EBzz_zzzz (Optional, PrWEX Block, Execute if False)
 * ECzz_zzzz (Execute if True, Repeats FC)
 * EDzz_zzzz (Execute if True, Repeats FD)
 * EEzz_zzzz (Execute if False, Repeats FC)
@@ -737,7 +737,7 @@ Instruction Space
 
 ** 3002 -
 ** 3012 RTSU						//PC=LR, Hint
-** 3022 -
+** 3022 SYSCALL						//Throw(DLR)
 ** 3032 -
 ** 3042 -
 ** 3052 -
@@ -1029,8 +1029,8 @@ Additionally, Predicated Ranges will exist:
 * E7zz_zzzz (Execute if False, Repeats F3)
 * E8zz_zzzz (Execute if True, Repeats F8)
 * E9zz_zzzz (Execute if False, Repeats F8)
-* EAzz_zzzz (Reserved)
-* EBzz_zzzz (Reserved)
+* EAzz_zzzz (Optional, PrWEX, Execute if True)
+* EBzz_zzzz (Optional, PrWEX, Execute if False)
 * ECzz_zzzz (Execute if True, Repeats FC)
 * EDzz_zzzz (Execute if True, Repeats FD)
 * EEzz_zzzz (Execute if False, Repeats FC)
@@ -1079,15 +1079,20 @@ F0zz Instruction Block:
 
 * F0zz_1zzz
 ** F0nm_1go0  ADD		Rm, Ro, Rn				//Rn=Rm+Ro
+** F0nm_1Go0  ADD		Rm, #imm5, Rn			//(PrWEX) Rn=Rm+Imm
 ** F0nm_1go1  SUB		Rm, Ro, Rn				//Rn=Rm-Ro
+** F0nm_1Go1  SUB		Rm, #imm5, Rn			//(PrWEX) Rn=Rm-Imm
 ** F0nm_1go2  MULS		Rm, Ro, Rn				//Rn=Rm*Ro (Signed Result)
 ** F0nm_1Go2  MULU		Rm, Ro, Rn				//Rn=Rm*Ro (Unsigned Result)
-** F0nm_1go3  MULQS		Rm, Ro, Rn				//(MULQ) Signed 64b Result
-** F0nm_1Go3  MULQU		Rm, Ro, Rn				//(MULQ) Unsigned 64b Result
+** F0nm_1go3  MULS.Q	Rm, Ro, Rn				//(MULQ) Signed 64b Result
+** F0nm_1Go3  MULU.Q	Rm, Ro, Rn				//(MULQ) Unsigned 64b Result
 ** F0nm_1eo4  -
 ** F0nm_1go5  AND		Rm, Ro, Rn				//Rn=Rm AND Ro
+** F0nm_1Go5  AND		Rm, #imm5, Rn			//(PrWEX) Rn=Rm AND Imm
 ** F0nm_1go6  OR		Rm, Ro, Rn				//Rn=Rm OR  Ro
+** F0nm_1Go6  OR		Rm, #imm5, Rn			//(PrWEX) Rn=Rm OR Imm
 ** F0nm_1go7  XOR		Rm, Ro, Rn				//Rn=Rm XOR Ro
+** F0nm_1Go7  XOR		Rm, #imm5, Rn			//(PrWEX) Rn=Rm XOR Imm
 
 ** F0nm_1ez8
 
@@ -1107,14 +1112,14 @@ F0zz Instruction Block:
 *** F0nm_1g89 MOV		Rm, Rn				//Rn=Rm
 *** F0nm_1G89 MOVD		Rm, Rn				//Rn=Rm (High Undefined)
 *** F0nm_1g99 MULS		Rm, Rn				//(DHR,DLR)=Rm*Rn (Signed Result)
-*** F0nm_1G99 ? MULSQ	Rm, Rn				//(MULQ) (Signed 64*64=>128)
+*** F0nm_1G99 ? MULS.Q	Rm, Rn				//(MULQ) (Signed 64*64=>128)
 *** F0nm_1gA9 MOV		Rm, Cn				//Cn=Rm
 *** F0nm_1gB9 MOV		Cm, Rn				//Rn=Cm
 *** F0nm_1eC9 CMP{Q}EQ	Rm, Rn				//Rn==Rm
 *** F0nm_1eD9 CMP{Q}HI	Rm, Rn				//Unsigned Rn GT Rm
 *** F0nm_1eE9 CMP{Q}GT	Rm, Rn				//Signed Rn GT Rm
 *** F0nm_1gF9 MULU		Rm, Rn				//(DHR,DLR)=Rm*Rn (Unsigned Result)
-*** F0nm_1GF9 ? MULUQ	Rm, Rn				//(MULQ) (Unsigned 64*64=>128)
+*** F0nm_1GF9 ? MULU.Q	Rm, Rn				//(MULQ) (Unsigned 64*64=>128)
 
 ** F0nm_1ezA  (GSV Block)
 *** F0nm_1g0A ? PADD.W		Rm, Rn				//(GSV) Packed Add Word
@@ -1172,7 +1177,9 @@ F0zz Instruction Block:
 *** F0nm_1e1C  NEG		Rm, Rn				//Rn=(~Rn)+1
 *** F0nm_1e2C ? CLZ{Q}	Rm, Rn				//(CLZ) Count Leading Zeroes
 *** F0nm_1e3C -
-*** F0nm_1g4C ? MUL.W	Rm, Rn				//(DHR,DLR)=Rm*Rn (Signed 18*18=>36)
+*** F0nm_1g4C / MUL.W	Rm, Rn				//(DHR,DLR)=Rm*Rn (Signed 18*18=>36)
+*** F0nm_1g4C  MULS.W	Rm, Rn				//(DHR,DLR)=Rm*Rn (Sx 16*16=>32)
+*** F0nm_1G4C  MULU.W	Rm, Rn				//(DHR,DLR)=Rm*Rn (Zx 16*16=>32)
 *** F0nm_1g5C  EXTS.L	Rm, Rn				//Q=0
 *** F0nm_1G5C  EXTU.L	Rm, Rn				//Q=1
 *** F0nm_1e6C  SHAD{Q}	Rm, Rn				//Barrel Shift, Arithmetic
@@ -1286,7 +1293,9 @@ F0zz Instruction Block:
 ** F0nm_5Go0  PCSELT.L	Rm, Ro, Rn			//(GSV) Packed CSELT (DWord)
 ** F0nm_5eo1  -
 ** F0nm_5eo2  -
-** F0nm_5eo3  -
+** F0nm_5go2  MULS.L	Rm, Ro, Rn			//(MULL) Sx 32b Mul (32*32->64)
+** F0nm_5go3  MULU.L	Rm, Ro, Rn			//(MULL) Zx 32b Mul (32*32->64)
+
 ** F0nm_5eo4  SHAD{Q}	Rm, Ro, Rn
 ** F0nm_5eo5  SHLD{Q}	Rm, Ro, Rn
 ** F0nm_5eo6  -
@@ -1299,22 +1308,26 @@ F0zz Instruction Block:
 ** F0nm_5GoC  ADDU.L	Rm, Ro, Rn			//Rn=Rm+Ro, ADD 32-bit, Zero Extend
 ** F0nm_5goD  SUBS.L	Rm, Ro, Rn			//Rn=Rm-Ro, ADD 32-bit, Sign Extend
 ** F0nm_5GoD  SUBU.L	Rm, Ro, Rn			//Rn=Rm-Ro, ADD 32-bit, Zero Extend
-** F0nm_5eoE  -
-** F0nm_5eoF  -
+** F0nm_5goE  MULS.W	Rm, Ro, Rn			//(MULW) Sx 16b Mul (16*16->32)
+** F0nm_5GoE  MULS.W	Rm, Imm5, Rn		//(MULW) Sx 16b Mul (16*16->32)
+** F0nm_5goF  MULU.W	Rm, Ro, Rn			//(MULW) Zx 16b Mul (16*16->32)
+** F0nm_5GoF  MULU.W	Rm, Imm5, Rn		//(MULW) Zx 16b Mul (16*16->32)
 
 * F0zz_6zzz
 * F0zz_7zzz
 * F0zz_8zzz
 
-* F0ez_9zzz (FPU Block)
+* F0ez_9zzz (FPU Block, FPRS)
 ** F0nm_9ed0  /
 ** F0nm_9ed1  /
-** F0nm_9eo2  FMOV.S		FRm, (Rm, Ro)
-** F0nm_9eo3  FMOV.D		FRm, (Rm, Ro)
+** F0nm_9go2  FMOV.S		FRm, (Rm, Ro)
+** F0nm_9Go2  FMOV.S		Rm, (Rm, Ro)		//(GFMOV)
+** F0nm_9go3  FMOV.D		FRm, (Rm, Ro)
 ** F0nm_9ed4  /
 ** F0nm_9ed5  /
-** F0nm_9eo6  FMOV.S		(Rm, Ro), FRn
-** F0nm_9eo7  FMOV.D		(Rm, Ro), FRn
+** F0nm_9go6  FMOV.S		(Rm, Ro), FRn
+** F0nm_9Go6  FMOV.S		(Rm, Ro), Rn		//(GFMOV)
+** F0nm_9go7  FMOV.D		(Rm, Ro), FRn
 ** F0nm_9go8  FADD			FRm, FRo, FRn
 ** F0nm_9go9  FSUB			FRm, FRo, FRn
 ** F0nm_9goA  FMUL			FRm, FRo, FRn
@@ -1367,8 +1380,10 @@ F1zz Instruction Block:
 ** F1nm_3gdd  MOV.Q		Rn, (Rm, disp9u)
 ** F1nm_3Gdd  LEA.Q		(Rm, disp9u), Rn
 ** F1nm_4gdd  FMOV.S	FRn, (Rm, disp9u)	//(FPU)
+** F1nm_4Gdd  FMOV.S	Rn, (Rm, disp9u)	//(GFMOV)
 ** F1nm_5gdd  FMOV.D	FRn, (Rm, disp9u)	//(FPU)
 ** F1nm_6gdd  FMOV.S	(Rm, disp9u), FRn	//(FPU)
+** F1nm_6Gdd  FMOV.S	(Rm, disp9u), Rn	//(GFMOV)
 ** F1nm_7gdd  FMOV.D	(Rm, disp9u), FRn	//(FPU)
 ** F1nm_8gdd  MOV.B		(Rm, disp9u), Rn
 ** F1nm_8Gdd  MOVU.B	(Rm, disp9u), Rn
@@ -1415,16 +1430,16 @@ F2zz Instruction Block  (Imm9 Block, New):
 * F2nm_5gjj  AND		Rm, #imm9u, Rn		//
 * F2nm_6gjj  OR			Rm, #imm9u, Rn		//
 * F2nm_7gjj  XOR		Rm, #imm9u, Rn		//
-* F2nm_8ejj  SHAD{Q}	Rm, #imm9u, Rn
-* F2nm_9ejj  SHLD{Q}	Rm, #imm9u, Rn
+* F2nm_8ejj  SHAD{Q}	Rm, #imm8, Rn		//E.i=0
+* F2nm_9ejj  SHLD{Q}	Rm, #imm8, Rn		//E.i=0
 
 * F2nz_Aejj
 * F2nz_Bejj
 
 * F2nz_Cfjj
-** F2n0_Cfjj / LDIZ{D}	#imm10u, Rn				//Alt (WEX2)
-** F2n1_Cfjj / LDIN{D}	#imm10n, Rn				//Alt (WEX2)
-** F2n2_Cfjj / LDISH	#imm8u, Rn				//Rn=(Rn<<8)|Imm8 (WEX2)
+** F2n0_Cfjj  LDIZ{D}	#imm10u, Rn				//(PrWEX) Alt
+** F2n1_Cfjj  LDIN{D}	#imm10n, Rn				//(PrWEX) Alt
+** F2n2_Cfjj  LDISH		#imm8u, Rn				//(PrWEX) Rn=(Rn<<8)|Imm8
 ** F2n3_Cfjj  -
 ** F2n4_Cfjj  TST{Q}	#imm10u, Rn				//SR.T=!(Imm AND Rn)
 ** F2n5_Cfjj  TST{Q}	#imm10n, Rn				//SR.T=!(Imm AND Rn)
@@ -1440,10 +1455,14 @@ F2zz Instruction Block  (Imm9 Block, New):
 ** F2nF_Cfjj  CMP{Q}GT	#imm10n, Rn				//Signed Rn GT Imm
 
 * F2nz_Dfjj
+** F2n0_Dfjj  ADD{D}	#imm10u, Rn				//Rn=Rn+Imm10u
+** F2n1_Dfjj  ADD{D}	#imm10n, Rn				//Rn=Rn+Imm10n
+** F2n2_Dfjj  MULS.W	#imm10u, Rn				//Rn=Rn*Imm10u
+** F2n3_Dfjj  MULS.W	#imm10n, Rn				//Rn=Rn*Imm10n
 * F2nz_Efjj
 * F2nz_Ffjj
 
-Within the F2 block, if the operation is conditional and the MSB of the second word is set, then Em will be used as the true/false flag rather than Ei.
+/ Within the F2 block, if the operation is conditional and the MSB of the second word is set, then Em will be used as the true/false flag rather than Ei.
 
 
 ==== F8zz Instruction Block ====
@@ -1467,7 +1486,7 @@ F8zz Instruction Block:
 * F8En_iiii  -
 * F8Fn_iiii  -
 
-(Possible) The F9zz block will repeat the F8zz block, but with the primary difference that F9zz will indicate a WEX2 form.
+The F9zz block will repeat the F8zz block, but with the primary difference that F9zz will indicate a WEX2 form.
 
 
 ==== FAzz/FBzz Instruction Block ====
@@ -1476,6 +1495,32 @@ FAzz/FBzz Instructions:
 
 * FAjj_jjjj	 LDIZ	#imm24u, DLR		//Zero Extend
 * FBjj_jjjj	 LDIN	#imm24n, DLR		//One Extend
+
+
+==== EAzz/EBzz Instruction Block (PrWEX) ====
+
+* EAnm_0eoz..EAnm_7eoz
+** Maps to the same instruction space as F0nm_0eoz..F0nm_7eoz.
+* EAnm_8fjj..EAnm_Ffjj
+** Maps to the same instruction space as F2nm_8fjj..F2nm_Ffjj.
+
+
+The PrWEX Block will be special:
+* 0zzz..7zzz: Equivalent to encodings in the F0 block.
+* 8zzz..Fzzz: Equivalent to encodings in the F2 block.
+* Support for PrWEX is optional.
+* PrWEX Block does not exist in Lane 1.
+
+
+The sole purpose of the PrWEX block will be to make WEX usable with predicated instructions. PrWEX instructions will exist in the same lanes as normal WEX instructions, and will follow similar restrictions.
+
+PrWEX may be mixed with unconditional instructions, and may be used with a predicated op in Lane 1. The predication state of each execute lane will be independent.
+
+Support for PrWEX will be optional.
+
+The EBzz block will repeat the EAzz block, but differ in their predicate.
+* EAzz will be Execute if True.
+* EBzz will be Execute if False.
 
 
 === 48-bit Instruction Forms ===
@@ -1715,3 +1760,4 @@ In Profile 1, operations which use the second read port may not be executed in p
 In Profile 2, only single-port ops may be used in Lane 3 if the op in Lane 1 uses 3 read ports. Nothing is allowed in Lane 3 if the operation in Lane 2 uses 3 read ports.
 
 Note that in these scenarios, register values may "alias" in an implementation specific manner.
+
