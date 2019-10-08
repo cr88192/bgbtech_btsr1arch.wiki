@@ -1,3 +1,5 @@
+This spec reflects an older/historical version of the ISA, and does not reflect the ISA in its current form.
+
 BJX2
 * Variable-Length Instructions (16/32/48)
 * Derived from BSR1 and BJX1-64C
