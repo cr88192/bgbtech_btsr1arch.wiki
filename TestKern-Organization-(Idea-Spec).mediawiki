@@ -1,3 +1,5 @@
+=== VFS ===
+
 BJX2 TestKern will use a heirarchical VFS with a loosely Unix-like organization, albeit will continue to use Windows-like file naming conventions (as well as the use of a PE/COFF variant for binaries).
 
 PE binaries will use an ".exe" extension and libraries will use ".dll"; extensions may be added implicitly when executing programs.
@@ -23,6 +25,20 @@ As with other Unices, will likely assume the use of case-sensitive file naming, 
 
 Note that FAT will not allow files differing only in case, and some details of the handling of case-sensitive (or case-insensitive) matching will be undefined in the case of FAT32. Other filesystem types will be fully case-sensitive.
 
+=== Binaries ===
+
+Binaries will use a PE/COFF variant known as PEL4 for most binaries. Userland binaries will typically also use the PBO ABI.
+* PBO will allow multiple program instances to exist within a single shared address space.
+* PBO will use a combination of base relocation and indirect access via the GBR register.
+* GBR will nominally point to the ".data" and ".bss" sections used by the currently executing function, and will be preserved across function calls.
+* Negative addresses relative to GBR will be used to access the PBO Address Table (PAT/PbAT), with each binary being assigned its own index into this table.
+** A special relocation type will be used to fix up the binary to point to the correct index.
+** Loading the value from the PbAT index into GBR will be used to set GBR to point to the data sections for a given function.
+*** Only functions which may be accessed from outside their parent image (such as via exports or function pointers), and which also make use of global variables, are required to reload GBR.
+** Function call and return otherwise functions as it would in a non-PBO image.
+* If PBO is not used at runtime, then GBR will be set according to the Global Pointer entry in the PE Data Directory header, which will in turn point to a self-pointer.
+** Loading the address from index 0 relative to GBR will reload GBR with its current value.
+
 PATH:
 * binaries invoked via the command-line will be searched for via the PATH environment variable.
 ** Libraries will also be searched for via PATH.
@@ -32,3 +48,4 @@ PATH:
 TestKern is currently planned to use a Unix-like system API (mmap/dlopen/pthread/...), albeit probably with most "secondary" libraries rolled back into the main C library. TBD whether the C library, for normal applications, will exist as a statically linked library or as a DLL.
 * Many of these cases will exist as system calls.
 ** Low-level memory management, DLL's, threads, etc, will be handled by the kernel.
+
