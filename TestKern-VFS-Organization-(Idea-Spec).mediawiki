@@ -1,0 +1,34 @@
+BJX2 TestKern will use a heirarchical VFS with a loosely Unix-like organization, albeit will continue to use Windows-like file naming conventions (as well as the use of a PE/COFF variant for binaries).
+
+PE binaries will use an ".exe" extension and libraries will use ".dll"; extensions may be added implicitly when executing programs.
+
+Major Paths (Possible):
+* /usr: OS related stuff (?)
+** Could use "/system" or similar, but many programs expect "/usr".
+* /usr/bin: Binaries
+* /usr/lib: Libraries
+* /usr/etc: Config Files
+* /home/*: User home directories (?)
+* /apps/*: Installed applications
+** Will include both binaries and data.
+** Will serve a similar role to "Program Files" on Windows mixed with "/var" on Linux.
+* /dev: Devices
+* /mnt: Mount points
+** Will use mount-points, rather than drive letters.
+** It is possible, eg, "C:/foo" could be interpreted as an alias to "/mnt/C/foo" or similar.
+
+TestKern isn't meant as a full OS, nor as a replacement for something like Linux, but will aim to be sufficient to allow basic applications to be ported to it, preferably without extensive modification.
+
+As with other Unices, will likely assume the use of case-sensitive file naming, despite the use of FAT32 as the main filesystem. LFN's will encode case directly, SFN's will nominally be assumed to be lower-case (though, may depend on the use of the lncase bits). 
+
+Note that FAT will not allow files differing only in case, and some details of the handling of case-sensitive (or case-insensitive) matching will be undefined in the case of FAT32. Other filesystem types will be fully case-sensitive.
+
+PATH:
+* binaries invoked via the command-line will be searched for via the PATH environment variable.
+** Libraries will also be searched for via PATH.
+* (?) Environment variables may be split into local and global.
+** Global env vars will be shared between every shell instance, local will be local to a given instance.
+
+TestKern is currently planned to use a Unix-like system API (mmap/dlopen/pthread/...), albeit probably with most "secondary" libraries rolled back into the main C library. TBD whether the C library, for normal applications, will exist as a statically linked library or as a DLL.
+* Many of these cases will exist as system calls.
+** Low-level memory management, DLL's, threads, etc, will be handled by the kernel.
