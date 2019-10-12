@@ -1,0 +1,167 @@
+=== Scalar ISAs ===
+
+Scalar ISA's will include ISA's which define execution purely in terms of a sequence of sequentially-executed instructions.
+
+I am omitting several ISA's here for other reasons:
+* M68K, no longer commonly used, complex memory addressing modes.
+* MSP430, limited to small microcontrollers, essentially a Mem/Mem arch.
+** Sorta like PDP-11 or VAX-11.
+** Passed off as a RISC in some of the marketing (it is not).
+
+
+==== x86 ====
+
+Mostly listing my thoughts of pros/cons of various ISA designs.
+* (+) will denote a positive aspect, (-) will denote a detractor.
+
+x86 / x86-64:
+* (+) Commonly used, capable memory addressing, ...
+* (+) Often gets good code density (Somehow)
+** Individual instructions are typically large, but there are fewer of them.
+** This is mostly due to being able to operate directly on memory operands.
+* (+) Most ALU operations have 8/16/32 bit immediate values.
+* (-) Instruction encoding is rather complicated.
+** Not viable for fast decoding by a low-cost FPGA.
+* (-) Reg/Memory operation is awkward and complicated.
+** Requires special treatment in the pipeline.
+** Essentially, two memory accesses per instruction (Load, Op, Store)
+* (-) Uses status flags and condition codes
+** Slow and awkward to emulate.
+** Nearly every instruction uses and/or modifies them (often needlessly).
+* (-) The 32-bit form of x86 is register starved.
+
+Overall: It works pretty well for big desktop PC chips, but to fit in an FPGA, it would likely be rather expensive and would need to perform rather poorly (for the decoder to be small enough to "actually fit").
+
+Would likely be "most viable" by doing a RISC-like core internally, and handling most of the decoding/etc in firmware or microcode.
+
+
+==== ARM ====
+
+ARM (ARM32):
+* (+) ALU is essentially a super-operation, rather expressive and flexible.
+** Avoids needing as many dedicated ALU instructions.
+* (-) Doing shift inline is not ideal for timing.
+* (-) Uses status flags and condition codes
+** Slow and awkward to emulate.
+** Use for predicated ops eats up an unreasonable amount of encoding space.
+* (-) Allows for some overly complicated addressing modes.
+* (-) ISA design and ABI eat a decent number of registers.
+** There are more usable GPRs than 32-bit x86, but GPR space is still an issue.
+
+ARM is reasonably capable, however it is be problematic to get decent performance from an emulator, and an FPGA implementation (using a moderately short pipeline) would likely be limited to lower clock speeds vs what should be possible with some other ISA designs (eg: SuperH or RISC-V).
+
+
+Thumb / Thumb2
+* (+) Good code density.
+** Thumb2 generally seems to be the front-runner in my testing.
+* (-) Most 16-bit ops can only access the first 8 registers.
+** Pure Thumb is limiting and awkward.
+** Many things which "could be" 16-bit ops require 32-bit Thumb2 ops.
+* (-) Its instruction encodings are kind of a mess.
+* (-) It is necessary to indirect-load most immediate values.
+
+Overall, Thumb2 is similar to ARM here, but could allow a slight improvement in that some features which make an ARM32 core expensive are absent. Using a Thumb2 subset with no ARM32 support (similar to Cortex-M) could allow for a relatively small and fast FPGA implementation.
+
+
+==== SuperH ====
+
+SuperH
+* (+) Reasonably good code density.
+** Not quite as good as Thumb2 here, but not too bad either.
+* (+) Reasonably consistent encodings for 16-bit ops.
+* (+) The use of SR.T and BT/BF, etc, is cheaper than condition codes.
+** Allows only a few cases to express all possible comparisons.
+** Can also be emulated cheaply (only used when needed, and only a single bit).
+* (-) Auto-increment addressing is awkward to implement in an FPGA.
+** Need a way to potentially write to two separate registers for a memory load.
+** The vast majority of the cases it is used, it is essentially just doing a PUSH/POP.
+* (-) Lack of sufficient memory displacements (in SH2 and SH4; partly resolved in SH2A).
+** In the fixed-length 16-bit variants, it is necessary to load displacements into R0.
+* (-) Constant loading frequently requires an indirect / PC-relative memory loads.
+** This is a pain for a compiler, and is not ideal for performance.
+* (-) R0 is used for return values, but it is often necessary to stomp it.
+* (-) SH2A: Encodings for 32-bit instructions are inconsistent, just sort of "shoved in the corners".
+* (-) Some edge-case instructions deviate from strict Load/Store semantics.
+* (-) Its FPU design kinda sucks.
+** Though, maybe not as bad as x87...
+** Uses split registers, mode-dependent encodings, ...
+
+Overall, SuperH fares reasonably well for both emulation and implementation in an FPGA.
+Some instructions can be omitted (and/or handled via a firmware trap), to allow for a small and low-cost core.
+
+Main problem area here (that can't easily be worked around) is if doing a core with an FPU, where some design aspects of the FPU are not as easily worked around (short of using partial emulation).
+
+
+==== RISC-V ====
+
+RISC-V:
+* (+) Flexible with a decent-sized register space.
+* (+) Avoids both condition codes and storing branch predicates in GPRs.
+** This allows for a cheap/fast emulator.
+* (+/-) Considerable variation is allowed between implementations.
+* (-) Base ISA lacks some cases which are rather common in general use.
+* (-) Extensions cluster together "cheap and commonly used" ops with "rare and expensive" ops.
+** Eg: MUL is very commonly used and fairly cheap in FPGAs, DIV is rarely used and expensive.
+** Ideally, these would exist in different extensions.
+* (-) The encodings for the 16-bit RVC ops are not particularly consistent.
+** Though, it is at least a little more consistent here than Thumb2.
+
+Overall, RISC-V is pretty sane as far as scalar ISA designs go, allowing for reasonably fast and low-cost implementations.
+
+
+=== Non-Scalar ISA's ===
+
+This will be mostly for ISA's which encode instructions as being able to execute in parallel.
+* VLIW style ISA's will go here.
+
+
+==== IA-64 (Itanium) ====
+
+Itanium:
+* (+) Expresses instructions in parallel.
+* (+?) In theory, could be a performance powerhouse.
+* (+?) It is at least possible to express VLIW words with sequential ops.
+** At least, limits how badly it gets owned by non-parallel scalar code vs a pure VLIW.
+* (-) Code density is terrible.
+** I-Cache misses are likely to have a rather detrimental effect on performance.
+** Loops could be a workaround, except it doesn't handle loops / branching all that good either.
+* (-) Its GPR space is excessively large (128 registers).
+** Contributes to poor code density.
+** Too large to fit all that nicely in LUTRAM in an FPGA.
+*** Would likely need to be handled internally as 64x 128-bits or similar.
+* (-) It is frequently needed to pad instruction bundles with NOPs.
+** At 41 bits per instruction, NOPs are not cheap.
+
+Itanium is an interesting ISA design, but for an FPGA implementation, its poor code density is likely to have a worse effect on overall code density than the gains from its potential to express high levels of ILP. Its design, in-general, is likely to make it a bit heavyweight for an FPGA.
+
+
+==== BJX2 ====
+
+I am including BJX2 here because it "can" express parallel instruction bundles, though in other ways it has more in common with Thumb2 and RISC-V than it does with IA-64.
+
+This is my personal hobby ISA, so how objective I am here can be called into debate.
+
+BJX2
+* (+) Can give code density competitive with other RISC's.
+** Scalar code (size-optimization) can give similar code density to SH and RVC.
+** Highly "WEXified" code can give similar code-density to ARM32.
+* (+) Can express instructions in parallel, similar to IA-64.
+* (+) Predicated instructions, so fewer branches are necessary.
+* (+) Does not need memory loads for immediate values.
+* (+) Can give performance in an emulator comparable to SuperH and RISC-V.
+** Needs fewer ops vs SH, but many of these ops are "more complex".
+* (-) Lacking in terms of usable / mature implementations.
+** (At the time of writing) No existent / fully working HW / FPGA implementations.
+*** Verilog / FPGA implementation is still at an early prototype stage, and not fully working.
+* (-) Not supported by Linux or any mainstream compilers.
+** BGBCC is currently the only existing C compiler for it, and is similarly "not very mature".
+* (-) For an FPGA, it isn't the cheapest possible design.
+** An SH core, absent an FPU, is considerably smaller than a BJX2 core.
+** Fitting this onto an XC7S25 requires using a scalar-only subset.
+* (-) Making use of WEX is a pain for a compiler.
+** But, is necessary to have any hope of getting more than one instruction per clock.
+* (-) Code will depend some on a particular target core / profile.
+** Profiles hinder viability for general use for program interchange.
+** General purpose interchange would be better served by a dedicated IL.
+
+Overall, it should hopefully be possible for it to give better performance per clock than other scalar RISC's, albeit will not be the cheapest possible option regarding FPGA resource cost (but shouldn't be too unreasonable).
