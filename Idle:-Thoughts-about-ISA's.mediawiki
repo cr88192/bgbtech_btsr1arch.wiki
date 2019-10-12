@@ -82,14 +82,15 @@ SuperH
 * (-) R0 is used for return values, but it is often necessary to stomp it.
 * (-) SH2A: Encodings for 32-bit instructions are inconsistent, just sort of "shoved in the corners".
 * (-) Some edge-case instructions deviate from strict Load/Store semantics.
-* (-) Its FPU design kinda sucks.
+* (-) Its FPU design is kind of a mess.
 ** Though, maybe not as bad as x87...
 ** Uses split registers, mode-dependent encodings, ...
 
 Overall, SuperH fares reasonably well for both emulation and implementation in an FPGA.
+
 Some instructions can be omitted (and/or handled via a firmware trap), to allow for a small and low-cost core.
 
-Main problem area here (that can't easily be worked around) is if doing a core with an FPU, where some design aspects of the FPU are not as easily worked around (short of using partial emulation).
+Main problem area here (that can't easily be worked around) is if doing a core with an FPU, where some design aspects of the FPU are not as easily worked around (short of using partial emulation). Its issue is not (solely) the limited amount of available encoding space for FPU ops.
 
 
 ==== RISC-V ====
@@ -150,6 +151,9 @@ BJX2
 * (+) Does not need memory loads for immediate values.
 * (+) Can give performance in an emulator comparable to SuperH and RISC-V.
 ** Needs fewer ops vs SH, but many of these ops are "more complex".
+* (+) Allows for a reasonably cheap FPU via GFP.
+** Using GPRs limits the amount of dedicated FPU specific machinery needed.
+** 
 * (-) Lacking in terms of usable / mature implementations.
 ** (At the time of writing) No existent / fully working HW / FPGA implementations.
 *** Verilog / FPGA implementation is still at an early prototype stage, and not fully working.
@@ -164,4 +168,24 @@ BJX2
 ** Profiles hinder viability for general use for program interchange.
 ** General purpose interchange would be better served by a dedicated IL.
 
-Overall, it should hopefully be possible for it to give better performance per clock than other scalar RISC's, albeit will not be the cheapest possible option regarding FPGA resource cost (but shouldn't be too unreasonable).
+Overall, it should hopefully be possible for it to give better performance per clock than other scalar RISC's (such as Cortex-M), albeit will not be the cheapest possible option regarding FPGA resource cost (but shouldn't be too unreasonable).
+
+Anyone hoping for something which can run Linux or similar, or otherwise build an SBC with a fully functioning OS and software stack, should probably look elsewhere...
+
+
+=== Some of my other ISA's ===
+
+BJX1
+* Likely "dead in the water" at this point.
+
+BSR1 / BtSR1
+* Unlikely to get much further development at this point.
+* A "cheap 32-bit core" is likely better served by a cost-optimized SuperH variant.
+** Mostly because SH has existing support by Linux and GCC.
+** BSR1 doesn't save enough in terms of resources, nor offers enough, to justify its use over SH.
+* Me managing to get a BJX2 subset to fit on an XC7S25 mostly negates much need for it in my case.
+
+B32F
+* May or may not get some development eventually.
+* As noted, B32F would be a cost-optimized SH4 subset
+** Likely with firmware emulation for parts of the ISA.
