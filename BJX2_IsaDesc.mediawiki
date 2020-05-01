@@ -1761,16 +1761,13 @@ Jumbo Load is an "instruction" which loads a 64-bit constant all at once.
 Basic Encoding:
 * FEjj_jjjj-F2n0_Cgjj            LDIZ		#imm32u, Rn
 * FEjj_jjjj-F2n1_Cgjj            LDIN		#imm32n, Rn
-* FEzz_jzzz-FEyy_Cyyy-F80n_xxxx  JLDI		#imm64, Rn
-* FEjj_jjjj-F2n3_CGjj            LDIHI.L	#imm32u, Rn		//Rn=Imm32u<<16
+* FEzz_zzzz-FEyy_yyyy-F80n_xxxx  JLDI		#imm64, Rn
+* FEjj_jjjj-F2n3_Cgjj            LDIHI.L	#imm32u, Rn		//Rn=Imm32u<<16
 * FEjj_jjjj-F2n3_CGjj            LDIHI.Q	#imm32u, Rn		//Rn=Imm32u<<32
 
 The immediate fields for JLDI will be interpreted as a 64-bit value:
-* zzzz_zyyy_yyxx_xxxx
+* zzzz_zzyy_yyyy_xxxx
 * Or, essentially, the three immedite fields glued together.
-
-The opcode bits will be used to encode the destination register:
-* 11nn (bits 3:2), 11nn (bits 1:0), 101n (bit 4)
 
 JLDI will not need one or zero extension given the immediate fills an entire 64-bit register.
 
