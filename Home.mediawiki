@@ -18,7 +18,7 @@ The focus will be partly on keeping resource costs and implementation complexity
 A secondary goal is to have reasonably good code density.
 Performance is not the primary concern of this ISA.
 
-
+There is also a C compiler, BGBCC: [[BGBCC]]
  
 
 
