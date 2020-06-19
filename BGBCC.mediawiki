@@ -1,0 +1,4 @@
+BGBCC is my own C compiler, and the compiler used for generating code in the BJX2 project.
+
+For BJX2, its main EXE format is the [[EXE_PEL4]].
+
