@@ -1,4 +1,6 @@
 BGBCC is my own C compiler, and the compiler used for generating code in the BJX2 project.
 
-For BJX2, its main EXE format is the [[EXE_PEL4]].
-
+For BJX2, its main EXE format is the [[EXE_PEL4]] format.
+* This is an LZ compressed version of PE/COFF.
+* Both the boot loader and "TestKern" will use this format.
+** However, the boot loader will load it as a static image.
