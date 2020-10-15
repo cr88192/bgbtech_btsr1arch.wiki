@@ -150,8 +150,8 @@ The exact format of the hash table will depend on the size of the directory:
 The size of the hash table will be based on the number of lumps:
 * n=log2u(numlumps)-4;
 ** log2u: Log2 rounding upwards.
-* if(n<6)n=6;
-* size=1<<n;
+* if(n < 6)n=6;
+* size=1 << n;
 
 Hash Function:
 * Sum the name as 4 Quadword values.
