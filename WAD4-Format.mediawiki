@@ -71,6 +71,7 @@ Somewhere in the image will be the WAD4 Directory.
 * offs:
 ** Offset of the start of the lump data (in 64 byte units).
 ** Holds the DirId and Offset for Packed Files.
+** Holds the first child DirEnt index for Directories.
 * csize:
 ** Compressed Size (in bytes).
 * dsize:
