@@ -1,3 +1,5 @@
+Idea Spec.
+
 Register Bytecode, Intended for an interpreter.
 * Will primarily focus on 3-Register Ops.
 * Intended to keep VM complexity "within reason".
@@ -8,8 +10,7 @@ Register Bytecode, Intended for an interpreter.
 
 Nominally, operations will be a multiple of 32 bits.
 
-These operations will operate on a "register stack", which may have up to 256 registers per stack frame.
-
+These operations will operate on a "register stack", which may have up to 256 direct-addressible registers per stack frame. Additional registers may be present beyond this limit, as well as additional storage for structures or arrays.
 
 These will include function arguments, local variables, and temporaries. Variables beyond the first 256 may be accessed indirectly.
 * Values that are 64 bits or smaller will use a single register.
@@ -20,8 +21,9 @@ These will include function arguments, local variables, and temporaries. Variabl
 Register Numbering:
 * 0: 'this'
 * 1: Return Address (Structure)
-* 2..N+1: Function Arguments
-* N+2..M: Locals and Temporaries
+* 2..A+1: Function Arguments
+* A+2..M: Locals and Temporaries
+* M+1..u: Storage area for local structures and arrays
 
 Function Calls:
 * Will reserve a certain amount of space on the stack.
@@ -178,7 +180,8 @@ Within Global RI/FN/GV/ST Entries
 * BYTE: 'v' (GV: Value, Initializer Values)
 * BYTE: 't' (FN: Gives ID of function body)
 * BYTE: 'a' (FN: Argument List Size)
-* BYTE: 'u' (FN: Total number of stack registers)
+* BYTE: 'm' (FN: Number of stack registers)
+* BYTE: 'u' (FN: Total number of stack items to reserve)
 
 Variable List Tags
 * BYTE: 'F' (Fields, ST)
@@ -289,6 +292,8 @@ FR3A Bytecode will be stored as an array of 32-bit values in little endian order
 
 The bytecode instructions should be kept at a 32-bit alignment within the bytecode-data section.
 
+Branch displacements will be in terms of the number of 32-bit words relative to the start of the following instruction.
+
 
 Type Suffixes:
 * 'B' : Byte   / Int8   (Generic)
@@ -302,6 +307,9 @@ Type Suffixes:
 * 'UB': UByte  / UInt8  (Unsigned)
 * 'US': UShort / UInt16 (Unsigned)
 * 'UI': UInt   / UInt32 (Unsigned)
+* 'F':  Float  / Binary32
+* 'D':  Double / Binary64
+* 'G':  Binary128
 
 
 32-bit Forms:
@@ -325,6 +333,16 @@ Type Suffixes:
 ** (15: 8): Dst
 ** (23:16): Src
 ** (31:24): Imm8
+* 2RI Op, Immed (2RI)
+** ( 7: 0): Opcode
+** (15: 8): Dst
+** (23:16): Imm8
+** (31:24): Sub-Op
+* 1R Op, Immed (1RI)
+** ( 7: 0): Opcode
+** (15: 8): Sub-Op
+** (31:16): Imm16
+
 * Global Load/Store (LDG/STG)
 ** ( 7: 0): Opcode
 ** (15: 8): Dst / Src
@@ -398,34 +416,7 @@ Opcodes:
 * 11  SUB.L			(3R)	Dst = SrcA - SrcB, Int64
 * 12  MUL.L			(3R)	Dst = SrcA * SrcB, Int64
 * 13  DIV.L			(3R)	Dst = SrcA / SrcB, Int64
-* 14  (2R Block)
-** 14_00  NEG.L		(2R)	Negate, Int64
-** 14_01  NOT.L		(2R)	Bitwise Not, Int64
-** 14_02  LNOT.L	(2R)	Logical Not, Int64
-** 14_03  MOV		(2R)	MOV, Int64
-** 14_04  NEG.I		(2R)	Negate, Int32, Sign Extend
-** 14_05  NOT.I		(2R)	Bitwise Not, Int32, Zero Extend
-** 14_06  LNOT.I	(2R)	Logical Not, Int32
-** 14_07  MOVX		(2R)	MOV, Int128
-** 14_08  EXT.SB	(2R)	Sign Extend Byte
-** 14_09  EXT.UB	(2R)	Zero Extend Byte
-** 14_0A  EXT.SS	(2R)	Sign Extend Short
-** 14_0B  EXT.US	(2R)	Zero Extend Short
-** 14_0C  EXT.SI	(2R)	Sign Extend Int32
-** 14_0D  EXT.UI	(2R)	Zero Extend Int32
-** 14_0E  (1R Block)
-** 14_0E_00  CSRV	(1R)	Call Save Return (Int64)
-** 14_0E_01  CSRVX	(1R)	Call Save Return (Int128)
-** 14_0E_02  RET	(1R)	Return Int64
-** 14_0E_03  RETX	(1R)	Return Int128
-** 14_0F  (1R Block)
-** 14_10  CVT.F2D	(2R)	Convert Float to Double
-** 14_11  CVT.D2F	(2R)	Convert Double to Float
-** 14_12  CVT.H2D	(2R)	Convert Half to Double
-** 14_13  CVT.D2H	(2R)	Convert Double to Half
-** 14_14  CVT.L2D	(2R)	Convert Int64 to Double
-** 14_15  CVT.D2L	(2R)	Convert Double to Int64
-
+* 14  MOD.L			(3R)	Dst = SrcA % SrcB, Int64
 * 15  AND.L			(3R)	Dst = SrcA & SrcB, Int64
 * 16  OR.L			(3R)	Dst = SrcA | SrcB, Int64
 * 17  XOR.L			(3R)	Dst = SrcA ^ SrcB, Int64
@@ -446,31 +437,63 @@ Opcodes:
 * 25  SHLD.L		(3R)	Dst = SrcA SHLR SrcB, UInt64
 * 26  SHAD.SI		(3R)	Dst = SrcA SHLR SrcB, Int32
 * 27  SHLD.UI		(3R)	Dst = SrcA SHLR SrcB, UInt32
-* 28
-* 29
-* 2A
-* 2B
-* 2C
-* 2D
-* 2E
-* 2F
 
-* 30  CMPEQ.L		(3R)
-* 31  CMPNE.L		(3R)
-* 32  CMPGT.L		(3R)
-* 33  CMPGE.L		(3R)
-* 34  CMPHI.L		(3R)
-* 35  CMPHS.L		(3R)
-* 36  CMPEQ.D		(3R)
-* 37  CMPNE.D		(3R)
-* 38  CMPEQ.I		(3R)
-* 39  CMPNE.I		(3R)
-* 3A  CMPGT.I		(3R)
-* 3B  CMPGE.I		(3R)
-* 3C  CMPHI.I		(3R)
-* 3D  CMPHS.I		(3R)
-* 3E  CMPGT.D		(3R)
-* 3F  CMPGE.D		(3R)
+* 28  (2R Block)
+** 28_00  NEG.L		(2R)	Negate, Int64
+** 28_01  NOT.L		(2R)	Bitwise Not, Int64
+** 28_02  LNOT.L	(2R)	Logical Not, Int64
+** 28_03  MOV		(2R)	MOV, Int64
+** 28_04  NEG.I		(2R)	Negate, Int32, Sign Extend
+** 28_05  NOT.I		(2R)	Bitwise Not, Int32, Zero Extend
+** 28_06  LNOT.I	(2R)	Logical Not, Int32
+** 28_07  MOVX		(2R)	MOV, Int128
+** 28_08  EXT.SB	(2R)	Sign Extend Byte
+** 28_09  EXT.UB	(2R)	Zero Extend Byte
+** 28_0A  EXT.SS	(2R)	Sign Extend Short
+** 28_0B  EXT.US	(2R)	Zero Extend Short
+** 28_0C  EXT.SI	(2R)	Sign Extend Int32
+** 28_0D  EXT.UI	(2R)	Zero Extend Int32
+** 28_0E  (1R Block)
+** 28_0E_00  CSRV	(1R)	Call Save Return (Int64)
+** 28_0E_01  CSRVX	(1R)	Call Save Return (Int128)
+** 28_0E_02  RET	(1R)	Return Int64
+** 28_0E_03  RETX	(1R)	Return Int128
+** 28_0F  (1R Block)
+** 28_10  CVT.F2D	(2R)	Convert Float to Double
+** 28_11  CVT.D2F	(2R)	Convert Double to Float
+** 28_12  CVT.H2D	(2R)	Convert Half to Double
+** 28_13  CVT.D2H	(2R)	Convert Double to Half
+** 28_14  CVT.L2D	(2R)	Convert Int64 to Double
+** 28_15  CVT.D2L	(2R)	Convert Double to Int64
+** 28_16  FNEG.D	(2R)	Negate, Double
+** 28_17  FABS.D	(2R)	Absolute, Double
+
+* 29  (1RI Block)
+** 29_00  BRA		(1RI)	Branch
+
+* 2A  LDAREG		(LDG)	Load Register Address, Dst = SP + Imm*8
+* 2B
+* 2C  LDIX.F		(3R)	Load Float, Dst = SrcA[SrcB]
+* 2D  LD.F			(3RI)	Load Float, Dst = Src[Imm]
+* 2E  STIX.F		(3R)	Store Float, SrcA[SrcB] = SrcC
+* 2F  ST.F			(3RI)	Store Float, Src[Imm] = Dst
+
+* 30  CMPEQ.L		(3R)	Dst = SrcA == SrcB, Int64
+* 31  CMPNE.L		(3R)	Dst = SrcA != SrcB, Int64
+* 32  CMPGT.L		(3R)	Dst = SrcA >  SrcB, Int64
+* 33  CMPGE.L		(3R)	Dst = SrcA >= SrcB, Int64
+* 34  CMPHI.L		(3R)	Dst = SrcA >  SrcB, UInt64
+* 35  CMPHS.L		(3R)	Dst = SrcA >= SrcB, UInt64
+* 36  CMPEQ.D		(3R)	Dst = SrcA == SrcB, Double
+* 37  CMPNE.D		(3R)	Dst = SrcA != SrcB, Double
+* 38  CMPEQ.I		(3R)	Dst = SrcA == SrcB, Int32
+* 39  CMPNE.I		(3R)	Dst = SrcA != SrcB, Int32
+* 3A  CMPGT.I		(3R)	Dst = SrcA >  SrcB, Int32
+* 3B  CMPGE.I		(3R)	Dst = SrcA >= SrcB, Int32
+* 3C  CMPHI.I		(3R)	Dst = SrcA >  SrcB, UInt32
+* 3D  CMPHS.I		(3R)	Dst = SrcA >= SrcB, UInt32
+* 3E  CMPGT.D		(3R)	Dst = SrcA >  SrcB, Double
+* 3F  CMPGE.D		(3R)	Dst = SrcA >= SrcB, Double
 
 * 40  LD.SB			(3RI)	Load Signed Byte, Dst=Src[Imm]
 * 41  LD.SS			(3RI)	Load Signed Short, Dst=Src[Imm]
@@ -489,22 +512,22 @@ Opcodes:
 * 4E  LEA.L			(3RI)	Dst = Src + Imm*8
 * 4F  ST.X			(3RI)	Store Int128, Src[Imm]=Dst
 
-* 50  ADD.L			(3RI)
-* 51  SUB.L			(3RI)
-* 52  MUL.L			(3RI)
-* 53  DIV.L			(3RI)
-* 54  -
-* 55  AND.L			(3RI)
-* 56  OR.L			(3RI)
-* 57  XOR.L			(3RI)
-* 58  ADD.SI		(3RI)
-* 59  SUB.SI		(3RI)
-* 5A  MUL.SI		(3RI)
-* 5B  DIV.SI		(3RI)
-* 5C  ADD.UI		(3RI)
-* 5D  SUB.UI		(3RI)
-* 5E  MUL.UI		(3RI)
-* 5F  DIV.UI		(3RI)
+* 50  ADD.L			(3RI)	Dst = Src + Imm
+* 51  SUB.L			(3RI)	Dst = Src - Imm
+* 52  MUL.L			(3RI)	Dst = Src * Imm
+* 53  DIV.L			(3RI)	Dst = Src / Imm
+* 54  MOD.L			(3RI)	Dst = Src % Imm
+* 55  AND.L			(3RI)	Dst = Src & Imm
+* 56  OR.L			(3RI)	Dst = Src | Imm
+* 57  XOR.L			(3RI)	Dst = Src ^ Imm
+* 58  ADD.SI		(3RI)	Dst = Src + Imm, Sign Extend Int32
+* 59  SUB.SI		(3RI)	Dst = Src - Imm, Sign Extend Int32
+* 5A  MUL.SI		(3RI)	Dst = Src * Imm, Sign Extend Int32
+* 5B  DIV.SI		(3RI)	Dst = Src / Imm, Sign Extend Int32
+* 5C  ADD.UI		(3RI)	Dst = Src + Imm, Zero Extend Int32
+* 5D  SUB.UI		(3RI)	Dst = Src - Imm, Zero Extend Int32
+* 5E  MUL.UI		(3RI)	Dst = Src * Imm, Zero Extend Int32
+* 5F  DIV.UI		(3RI)	Dst = Src / Imm, Zero Extend Int32
 
 * 60  CALL			(STG)	Function Call, Global Number, Src=Arg List
 * 61  OBJCALL		(3R)	"SrcA.SrcB(SrcC...)"
@@ -567,7 +590,7 @@ Opcodes:
 * C0_51  SUB.L		(3RI2)
 * C0_52  MUL.L		(3RI2)
 * C0_53  DIV.L		(3RI2)
-* C0_54  -
+* C0_54  MOD.L		(3RI2)
 * C0_55  AND.L		(3RI2)
 * C0_56  OR.L		(3RI2)
 * C0_57  XOR.L		(3RI2)
@@ -580,8 +603,8 @@ Opcodes:
 * C0_5E  MUL.UI		(3RI2)
 * C0_5F  DIV.UI		(3RI2)
 
-* C0-62  LDSTR		(LDG2)	Load String (String Table Index)
-* C0-63  LDINIT		(LDG2)	Load Initializer Value
+* C0_62  LDSTR		(LDG2)	Load String (String Table Index)
+* C0_63  LDINIT		(LDG2)	Load Initializer Value
 
 * C0_68  LDG		(LDG2)
 * C0_69  LDGX		(LDG2)
@@ -616,7 +639,7 @@ Opcodes:
 * E0_51  SUB.L		(3RI3)
 * E0_52  MUL.L		(3RI3)
 * E0_53  DIV.L		(3RI3)
-* E0_54  -
+* E0_54  MOD.L		(3RI3)
 * E0_55  AND.L		(3RI3)
 * E0_56  OR.L		(3RI3)
 * E0_57  XOR.L		(3RI3)
@@ -631,3 +654,4 @@ Opcodes:
 
 * E0_6C  LDIZ		(LDI3)
 * E0_6D  LDIN		(LDI3)
+
