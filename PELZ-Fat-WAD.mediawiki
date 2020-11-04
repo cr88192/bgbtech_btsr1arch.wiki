@@ -27,13 +27,14 @@ If there is a valid binary for the target present, an installer or similar may r
 
 If a VM image is present and an AOT Loader is identified, an installer may be allowed to invoke the AOT Compiler and replace the binary with its AOT-compiled counterpart if directed. Otherwise, it may identify an interpreter or similar.
 
-
+Header:
  PELF_Header {
  FOURCC  magic;		//'PLFW'
  U32     numlumps;	//number of lumps in directory
  U32     diroffs;	//offset of the directory (bytes)
  }
- 
+
+DirEnt:
  PELF_DirEnt {
  U32     offs;		//offset of the sub-image in the file
  U32     size;		//stored size of sub-image
