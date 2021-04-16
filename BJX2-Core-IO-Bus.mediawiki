@@ -4,12 +4,13 @@ Attempt to summarize the bus architecture within the BJX2 core.
 
 Core Signals:
 * Addr: 48 or 32 bits, Address
-* Data: 128 or 256 bits, Payload Data
+* Data(In/Out): 128 or 256 bits, Payload Data
 * OPM: 5 bits, Request Code
 * OK: 2 bits, Response Status
 
 Secondary Signals:
 * AddrB: 48 or 32 bits, Secondary Address (Swap operations)
+** Unused if SWAP operations are not used.
 * EXC: 64 bits (48+16), Interrupt Request
 
 OPM:
@@ -25,6 +26,8 @@ OPM:
 * 10zzz: STORE
 * 11zzz: Special (zzz!=111)
 * 11111: SWAP
+** A SWAP operation will perform a Load and Store at the same time.
+** May FAULT if the target address does not support SWAP.
 
 The 'X' operation would specify a cache-line (RAM) operation, whereas SL or SQ would be used for MMIO. Use of other types is reserved.
 
@@ -53,3 +56,113 @@ The bus is organized into several layers:
 * Y-Joiner: Combines several cores onto a shared bus (L1 < - > L2).
 * MMIO: Separate narrower bus used for IO requests.
 
+
+The MMIO bus reduces the data width to 64 bits, Loading or Storing 32 or 64 bits of payload at a time.
+By convention, signed tags are used, but values are by convention zero-extended.
+
+
+=== Ring Bus ===
+
+Based on passing messages along a ring.
+The bus will consist of multiple nodes with the output of one node linked to the input of another. These will be organized into rings, with interconnections between rings formed by nodes which function as bridges.
+
+Signals:
+* Data(In/Out): 128 bits, Message Payload Data
+* Addr(In/Out): 48 bits, Message Address
+* OPM(In/Out): 16 bits, Operation Request / Response Code
+* SEQ(In/Out): 16 bits, Node ID and Sequence Number
+
+Messages are passed along at a constant speed of 1 position per clock cycle, with multiple in-flight messages being allowed. Messages are in effect fully pipelined, so nodes need to be able to deal with back-to-back messages.
+
+It is not possible to "stall" the bus, merely add, remove, or replace messages.
+
+The SEQ field may be used to route a message responses back to the origin of the request. Some other message types may use the REQ field for other purposes.
+
+Addr: 48 bit address, Physical or Virtual
+* 0000..7FFF: Virtual Space, Userland
+* 8000..87FF: Physical Space
+* 8800..8EFF: (Reserved)
+* 8F00..BFFF: MMIO Space
+* 9000..FFFF: Virtual Space (System)
+
+OPMOK (16-bit): Combined Request/Response Code
+* (15:8): Access Status Bits
+* ( 7:6): Operation Category
+* ( 5:4): Operation Mode
+* ( 3:0): Operation Element
+
+OPMOK will have all 8 low-order bits set to Zero (0x00) in the case of "Bus Idle" event, other values will indicate the presence of a message on the bus. All other data in the message is to be ignored in the case of a "Bus Idle", which by definition will not contain any useful data and any data on the bus in this state need not be preserved.
+
+Operation Category:
+* 00: Ring Local Messages
+* 01: IO Response (Routed based on SEQ)
+* 10: IO Request (Routed based on Addr)
+* 11: Message/Interrupt (Routed Point-to-Point or Broadcast)
+
+Access Status Bits(Request/Response):
+* (3): No Cache
+* (2): No Execute
+* (1): No Write
+* (0): No Read
+**  All 4 bits will be set on a TLB Miss.
+**  No Cache will indicate that the cache line should be evicted as soon as possible.
+
+Operation Mode (Request):
+* 00: IDLE or CCMD
+* 01: LOAD
+* 10: STORE
+* 11: SWAP (Load+Store)
+
+Operation Mode (Response):
+* 00: NONE or CMSG
+* 01: FAULT (Request Failed)
+* 10: OK (No Payload)
+* 11: OK (Has Payload)
+
+Operation Element (Load/Store):
+* 0000: Signed Byte (N/A)
+* 0001: Signed Byte (N/A)
+* 0010: Signed DWord (MMIO)
+* 0011: QWord (MMIO)
+* 0100: Unsigned Byte (N/A)
+* 0101: Unsigned Byte (N/A)
+* 0110: Unsigned DWord (MMIO)
+* 0111: Tile128 (RAM)
+
+Core Sequence (15:0)
+* (15:10): Core ID
+* ( 9: 8): Major Unit
+* ( 7: 6): ~ Sub-Unit
+* ( 5: 0): ~ Sequence
+
+This is used to match up requests and responses, and to route responses back to their original requests.
+
+The SEQ may be used in a special way for Broadcast messages, namely the Core ID will be initialized (to a non-zero value) based on the ID of the first Bridge it encounters. Once a Broadcast message gets back to a bridge with a matching ID (assumed to be the same bridge), the message will instead be discarded. If a broadcast message enters a ring via a bridge, its ID may also be initialized to the ID of that bridge.
+
+Along any other bridge, the message will be duplicated to the other side. The network of bridges is assumed not to contain cycles which would cause a broadcast message to propagate indefinitely.
+
+Core ID:
+* 00: Unused
+* 01..0E: Reserved for Conventional CPU Cores
+* 0F..1F: Reserved for "Unconventional Cores"
+* 20..3F: Non-Core Entity
+** The L2 Cache or MMIO Bridge may fall in this category.
+
+Interrupt:
+* Seq(15:10): Core ID (First Seen Bridge)
+**  If a broadcast message gets back here, drop request.
+**  0: Initialize at first Bridge
+* Seq( 7: 2): Core ID (Route)
+* Seq( 1: 0): Unit ID (Route)
+** 00: Route along First Valid Bridge
+** 01..3E: Route along Named Bridge
+** 3F: Broadcast
+
+IRQ:
+* Data(63:16): Trap Address
+* Data(15:12): Exception Class
+* Data(11: 8): Core ID (1..14)
+**  0: Local to Core / First Valid Core.
+**  1..14: Core Number (Routed Interrupt)
+**  15: Broadcast Interrupt
+* Data(7:0): Exception Number
