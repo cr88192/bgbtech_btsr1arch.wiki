@@ -1,0 +1,55 @@
+Attempt to summarize the bus architecture within the BJX2 core.
+
+=== Old / Existing Bus ===
+
+Core Signals:
+* Addr: 48 or 32 bits, Address
+* Data: 128 or 256 bits, Payload Data
+* OPM: 5 bits, Request Code
+* OK: 2 bits, Response Status
+
+Secondary Signals:
+* AddrB: 48 or 32 bits, Secondary Address (Swap operations)
+* EXC: 64 bits (48+16), Interrupt Request
+
+OPM:
+* wrzss
+** w: Write
+** r: Read
+** z: Zero Extend
+** ss: Size (B / W / L / (Q/X))
+*** Zero Extended Quadword is interpreted as either 128-bits or a cache line.
+* 00000: IDLE
+* 00zzz: Special (zzz!=0)
+* 01zzz: LOAD
+* 10zzz: STORE
+* 11zzz: Special (zzz!=111)
+* 11111: SWAP
+
+The 'X' operation would specify a cache-line (RAM) operation, whereas SL or SQ would be used for MMIO. Use of other types is reserved.
+
+OK:
+* 00: READY
+* 01: OK
+* 10: HOLD
+* 11: FAULT
+
+
+Operation Procedure:
+* Wait for OK to be READY;
+* Send request on bus;
+* Wait for OK to be OK or FAULT.
+* Send IDLE to bus;
+* Wait for OK to be READY.
+** Next request may begin as soon as READY is seen.
+
+This process will happen for each cache-line that needs to be transferred.
+Only one cache line may be transferred at a time with this mechanism.
+
+
+The bus is organized into several layers:
+* L1: Within a given core, contains the L1 caches;
+* L2: Between cores, includes L2 cache, ROM, MMIO, ...
+* Y-Joiner: Combines several cores onto a shared bus (L1 < - > L2).
+* MMIO: Separate narrower bus used for IO requests.
+
