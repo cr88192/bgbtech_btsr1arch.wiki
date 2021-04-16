@@ -12,6 +12,8 @@ Secondary Signals:
 * AddrB: 48 or 32 bits, Secondary Address (Swap operations)
 ** Unused if SWAP operations are not used.
 * EXC: 64 bits (48+16), Interrupt Request
+** Setting Bit(15) will indicate an interrupt
+** The other contents of EXC are ignored if Bit(15) is Clear.
 
 OPM:
 * wrzss
@@ -21,10 +23,10 @@ OPM:
 ** ss: Size (B / W / L / (Q/X))
 *** Zero Extended Quadword is interpreted as either 128-bits or a cache line.
 * 00000: IDLE
-* 00zzz: Special (zzz!=0)
+* 00zzz: Special CCMD (zzz!=0)
 * 01zzz: LOAD
 * 10zzz: STORE
-* 11zzz: Special (zzz!=111)
+* 11zzz: Special CCMD (zzz!=111)
 * 11111: SWAP
 ** A SWAP operation will perform a Load and Store at the same time.
 ** May FAULT if the target address does not support SWAP.
@@ -37,6 +39,15 @@ OK:
 * 10: HOLD
 * 11: FAULT
 
+CCMD:
+* 00: IDLE
+* 01: Reserved
+* 02: Invalidate TLB
+* 03: Load TLB
+* 04: Flush I$
+* 05: Flush D$
+* 06: Interrupt
+* 07: Reserved
 
 Operation Procedure:
 * Wait for OK to be READY;
@@ -67,9 +78,9 @@ Based on passing messages along a ring.
 The bus will consist of multiple nodes with the output of one node linked to the input of another. These will be organized into rings, with interconnections between rings formed by nodes which function as bridges.
 
 Signals:
-* Data(In/Out): 128 bits, Message Payload Data
-* Addr(In/Out): 48 bits, Message Address
-* OPM(In/Out): 16 bits, Operation Request / Response Code
+* DATA(In/Out): 128 bits, Message Payload Data
+* ADDR(In/Out): 48 bits, Message Address
+* OPMOK(In/Out): 16 bits, Operation Request / Response Code
 * SEQ(In/Out): 16 bits, Node ID and Sequence Number
 
 Messages are passed along at a constant speed of 1 position per clock cycle, with multiple in-flight messages being allowed. Messages are in effect fully pipelined, so nodes need to be able to deal with back-to-back messages.
@@ -78,7 +89,7 @@ It is not possible to "stall" the bus, merely add, remove, or replace messages.
 
 The SEQ field may be used to route a message responses back to the origin of the request. Some other message types may use the REQ field for other purposes.
 
-Addr: 48 bit address, Physical or Virtual
+Addr: 48 bit address, Physical or Virtual (47:32)
 * 0000..7FFF: Virtual Space, Userland
 * 8000..87FF: Physical Space
 * 8800..8EFF: (Reserved)
@@ -158,7 +169,7 @@ Interrupt:
 ** 01..3E: Route along Named Bridge
 ** 3F: Broadcast
 
-IRQ:
+IRQ/EXC Data:
 * Data(63:16): Trap Address
 * Data(15:12): Exception Class
 * Data(11: 8): Core ID (1..14)
