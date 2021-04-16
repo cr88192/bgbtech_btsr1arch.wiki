@@ -51,14 +51,16 @@ CCMD:
 
 Operation Procedure:
 * Wait for OK to be READY;
-* Send request on bus;
+* Send request on bus (OPM, Addr, and Data);
 * Wait for OK to be OK or FAULT.
-* Send IDLE to bus;
+* Send IDLE to bus (OPM);
 * Wait for OK to be READY.
 ** Next request may begin as soon as READY is seen.
 
 This process will happen for each cache-line that needs to be transferred.
 Only one cache line may be transferred at a time with this mechanism.
+
+MMIO and CCMD use the same basic procedure as Load or Store.
 
 
 The bus is organized into several layers:
