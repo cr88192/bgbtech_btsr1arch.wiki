@@ -35,6 +35,20 @@ Single register forms in 30zz..37zz will be mirrored in 38zz..3Fzz, but will enc
 
 The instructions in the F0zz..F3zz range will repeat in F4zz..F7zz (Parallel), E0zz..E3zz (Execute if True), and E4zz..E7zz (Execute if False) ranges.
 
+The instructions in the F8zz/F9zz range will repeat in FCzz/FDzz (Parallel), E8zz/E9zz (Execute if True), and ECzz/EDzz (Execute if False) ranges.
+
+
+The 7wnm_ZeoZ range will repeat the F0nm_ZeoZ range, just with the register fields extended to 6 bits, and the high bit of W will encode the WEX flag.
+
+The 9wnm_Zeii range will repeat the F2nm_Zeii and F1nm_Zeii and ranges, with 6 bit register IDs, just with Wi working as a range selector.
+
+The FEii_iiii-Fzzz_zzzz space will extend the immediate field by 24 bits for encodings which have an immediate. 'FE' or 'FE-FE' may be used as a shorthand for encodings which have one or two jumbo prefixes.
+
+The FFw0_0pii-Fzzz_zzzz space (W0) will repeat the entire 32-bit encoding space, just with registers expanded to 6 bits, and any immediate fields extended by 8 bits (MBZ for instructions which do not have an immediate field).
+
+Given the same base instructions apply to every sub-range, typically only those in the base ranges will be listed, except when the sub-range instruction differs from the base-range instruction.
+
+
 
 Immediates may have a suffix to indicate how the value is extended:
 * u: Value is extended with zeroes.
@@ -64,6 +78,11 @@ WEX: ADC will only update SR.T in Lane 1. If an ADC is in another lane, the stat
 * F84n_iiii  ADD		#imm16s, Rn
 * F85n_iiii  ADD		#imm16s, Rk
 
+* FE-FE F84n_iiii  ADD	#imm64, Rn		//R0 ..R15
+* FE-FE F85n_iiii  ADD	#imm64, Rk		//R16..R31
+* FE-FE F86n_iiii  ADD	#imm64, Rk		//R32..R47
+* FE-FE F87n_iiii  ADD	#imm64, Rk		//R48..R63
+
 Add the source and destination values and store the result in the destination register.
 
 
@@ -92,14 +111,15 @@ This form sign or zero extends the 32-bit result to 64 bits.
 Perform a bitwise AND of the source and destination values and store the result in the destination register.
 
 
-=== BF ===
+=== BF / JF ===
 
 * 23dd       BF		(PC, disp8s)
 * 31n3       BF		(PC, Rn)
-* 32n3       BF		Rn
 * F013_3en0  BF		(PC, Rn)			//Fix32
-* F023_3en0  BF		Rn					//Fix32
 * F0dd_Fddd  BF		(PC, disp20s)		//Branch False, +/- 1MB
+
+* 32n3       JF		Rn
+* F023_3en0  JF		Rn					//Fix32
 
 Branch if False (SR.T is 0).
 The target address is computed and PC is updated to the new address if the condition is met.
@@ -107,17 +127,25 @@ The target address is computed and PC is updated to the new address if the condi
 This instruction is only allowed in Lane 1.
 
 
-=== BRA ===
+=== BRA / JMP ===
 
 * 20dd       BRA		(PC, disp8s)
 * 31n0       BRA		(PC, Rn)
-* 32n0       BRA		Rn
 * F010_3en0  BRA		(PC, Rn)			//Fix32
-* F020_3en0  BRA		Rn					//Fix32
 * F0dd_Cddd  BRA		(PC, disp20s)		//Fix32
 
+* 32n0       JMP		Rn
+* F020_3en0  JMP		Rn					//Fix32
+
+* FEjj_jjjj_F202_C4jj	BRA		(PC, disp33s)
+* FFjj_jjjj_FAjj_jjjj	JMP		#abs48		//Abs48 Branch
+
 Branch to Address.
-The target address is computed and PC is updated to the new address.
+For BRA, the target address is computed and PC is updated to the new address.
+
+For JMP, this performs an absolute jump to the address given.
+
+As a special case, if JMP is used with DHR, the high order bits of DHR will be interpreted as if this were an RTS instruction (copying these bits into the SR user flags). Otherwise, the contents of the SR user flags will be unmodified.
 
 This instruction is only allowed in Lane 1.
 
@@ -132,29 +160,40 @@ Trigger a Breakpoint exception.
 The BREAK1/2/3 forms overlap with MOV.B, but will be regarded as invalid special cases which will result in an exception rather than a MOV.
 
 
-=== BSR ===
+=== BSR / JSR ===
 
 * 21dd       BSR		(PC, disp8s)
 * 31n1       BSR		(PC, Rn)
-* 32n1       BSR		Rn
 * F011_3en0  BSR		(PC, Rn)			//Fix32
-* F021_3en0  BSR		Rn					//Fix32
 * F0dd_Dddd  BSR		(PC, disp20s)		//Fix32
 
+* 32n1       JSR		Rn
+* F021_3en0  JSR		Rn					//Fix32
+
+* FEjj_jjjj_F202_CCjj	BSR		(PC, disp33s)
+* FFjj_jjjj_FBjj_jjjj	JSR		#abs48			//Abs48 Call
+
 Branch to subroutine.
-The target address is computed and PC is updated to the new address, with the prior value for PC being stored in LR.
+The target address is computed and PC is updated to the new address, with the prior value for PC being stored in LR(47:0).
+
+The high order 16 bits of LR will contain saved user flag states:
+* LR(63:52) will be copied from SR(15: 4)
+* LR(51:50) will be copied from SR(27:26)
+* LR(49:48) will be copied from SR( 1: 0)
+
 
 This instruction is only allowed in Lane 1.
 
 
-=== BT ===
+=== BT / JT ===
 
 * 22dd       BT		(PC, disp8s)		//Branch True
 * 31n2       BT		(PC, Rn)			//Branch True to PC+(Rn*2)
-* 32n2       BT		Rn
 * F012_3en0  BT		(PC, Rn)			//Fix32
-* F022_3en0  BT		Rn					//Fix32
 * F0dd_Eddd  BT		(PC, disp20s)		//Branch True, +/- 1MB
+
+* 32n2       JT		Rn
+* F022_3en0  JT		Rn					//Fix32
 
 Branch if True (SR.T is 1).
 The target address is computed and PC is updated to the new address if the condition is met.
@@ -417,9 +456,14 @@ Index 1:
 * ( 10): Jumbo
 * ( 11): MMU
 * ( 12): Addr48
-* ( 13): GSV
+* ( 13): GSV (64-bit, Packed Integer Ops)
 * ( 14): PMORT.x
 * ( 15): FPU (GFP)
+* ( 16): GSVX (128-Bit FP-SIMD)
+* ( 17): GFPX (128-Bit Long-Double Ops)
+* ( 18): FMAC (FPU Multiply-Accumulate)
+* ( 19): ALUX (128-bit ALU Ops)
+* ( 20): X64R (Set if X32..X62 exist)
 
 Index 31:
 * Hardware Random Number
@@ -653,6 +697,11 @@ Targeting GPRs:
 * F82n_iiii  LDIN		#imm16n, Rn
 * F83n_iiii  LDIN		#imm16n, Rk
 
+* FE-FE F80n_iiii  LDI	#imm64, Rn		//R0 ..R15
+* FE-FE F81n_iiii  LDI	#imm64, Rk		//R16..R31
+* FE-FE F82n_iiii  LDI	#imm64, Rk		//R32..R47
+* FE-FE F83n_iiii  LDI	#imm64, Rk		//R48..R63
+
 Load an 8, 12, or 24 bit value into DLR.
 Load an 8, 10, 16, or 32 bit value into a GPR.
 
@@ -695,6 +744,26 @@ If used with a Jumbo Prefix, LDIHI will load a 32 bit immediate into (47:16) and
 Load Immediate with Shift.
 
 The value in DLR is shifted left 16 bits, and the low bits are set according to the pattern value given.
+
+
+=== LDIROz{Q} (Possible) ===
+
+* F2n4_Chjj  LDIROZ		#imm10u, Rn
+* F2n4_CHjj  LDIROZQ	#imm10u, Rn
+* F2n5_Chjj  LDIRON		#imm10n, Rn
+* F2n5_CHjj  LDIRONQ	#imm10n, Rn
+
+Load Rotated Immediate.
+
+The high-order bits of the immediate will be rotated-left by a shift given in the low 4 bits.
+
+If E.Q is Clear, then a 32-bit rotate will be used and the value will be shifted by a multiple of 2 bits.
+
+If E.Q is Set, then a 64-bit rotate will be used and the value will be shifted by a multiple of 4 bits.
+
+In a Jumbo64 form, the 33-bit immediate will be interpreted as a 25 bit immediate with an 8 bit unscaled shift. Behavior will otherwise be similar to a normal rotate instruction.
+
+This operation may be limited to Lane 1.
 
 
 === MOV ===
@@ -795,25 +864,6 @@ Load or store a Word to/from memory.
 The Word value is sign extended to the size of the register.
 
 
-
-=== MOVD.L (Deprecated) ===
-
-* F0nm_0GoF  MOVD.L	(Rm, Ro), Rn
-* F1nm_BGdd  MOVD.L	(Rm, disp9u), Rn
-
-Load a DWord from memory, but leaves the high order bits in an undefined state.
-
-The contents of the high order bits will be undefined following the memory load (the implementation may use whichever form of a DWord load is cheapest). 
-
-These bits will remain undefined following arithmetic operations, and any bits which depend on the high order bits of the register will themselves be undefined. This situation may exist de-facto, or be treated as a hint by the implementation. Note that this status effect would be removed following an explicit sign or zero extension.
-
-This operation is intended for cases where the high order bits of the register are considered as irrelevant.
-This may be relevant on implementations where leaving the high bits undefined can be more efficient than using either sign or zero extension.
-
-
-(Deprecate) This doesn't provide any real advantage over MOV.L or MOVU.L ...
-
-
 === MOVU.B ===
 
 * 50nm       MOVU.B	(Rm), Rn
@@ -886,12 +936,12 @@ This operation only exists in Lane 1.
 
 === MULx.x (3R) ===
 
-* F0nm_5go2  MULS.L	Rm, Ro, Rn			//(MULL) Sx 32b Mul (32*32->64)
-* F0nm_5go3  MULU.L	Rm, Ro, Rn			//(MULL) Zx 32b Mul (32*32->64)
-* F0nm_5goE  MULS.W	Rm, Ro, Rn			//(MULW) Sx 16b Mul (16*16->32)
-* F0nm_5GoE  MULS.W	Rm, #imm5u, Rn		//(MULW) Sx 16b Mul (16*16->32)
-* F0nm_5goF  MULU.W	Rm, Ro, Rn			//(MULW) Zx 16b Mul (16*16->32)
-* F0nm_5GoF  MULU.W	Rm, #imm5u, Rn		//(MULW) Zx 16b Mul (16*16->32)
+* F0nm_5go2  DMULS.L	Rm, Ro, Rn			//(MULL) Sx 32b Mul (32*32->64)
+* F0nm_5go3  DMULU.L	Rm, Ro, Rn			//(MULL) Zx 32b Mul (32*32->64)
+* F0nm_5goE  MULS.W		Rm, Ro, Rn			//(MULW) Sx 16b Mul (16*16->32)
+* F0nm_5GoE  MULS.W		Rm, #imm5u, Rn		//(MULW) Sx 16b Mul (16*16->32)
+* F0nm_5goF  MULU.W		Rm, Ro, Rn			//(MULW) Zx 16b Mul (16*16->32)
+* F0nm_5GoF  MULU.W		Rm, #imm5u, Rn		//(MULW) Zx 16b Mul (16*16->32)
 
 These produce widening multiplies of a given input size.
 The values in Rm and Ro are multiplied, and the result is stored in Rn.
@@ -918,6 +968,8 @@ Rn=(~Rn)+(!SR.T).
 
 Negate value in Rn and subtract the SR.T flag.
 The value of SR.T is updated to reflect the borrow status of the bit.
+
+This operation is only valid in Lane 1.
 
 
 === NOP ===
@@ -947,6 +999,8 @@ SR.S=!SR.S
 
 Invert the SR.S flag.
 
+This operation is only valid in Lane 1.
+
 
 === NOTT ===
 
@@ -956,6 +1010,8 @@ Invert the SR.S flag.
 SR.T=!SR.T
 
 Invert the SR.T flag.
+
+This operation is only valid in Lane 1.
 
 
 === OR ===
@@ -988,36 +1044,64 @@ Then this will produce as output:
 
 === ROTCL ===
 
-* 33n6	ROTCL	Rn
+* F036_3en0  ROTCL	Rn
 
 Rn'=(Rn SHL 1)|SR.T; SR.T=Rn.31
 
 Rotate the value in Rn left by 1 bit, pulling SR.T into the LSB, and putting the shifted out bit into SR.T.
 
+This operation is only valid in Lane 1.
+
 
 === ROTCR ===
 
-* 33n7	ROTCR	Rn
+* F037_3en0  ROTCR	Rn
 
 Rotate the value in Rn right by 1 bit, pulling SR.T into the MSB, and putting the shifted out bit into SR.T.
+
+This operation is only valid in Lane 1.
 
 
 === ROTL ===
 
-* 33n4	ROTL	Rn
+* F034_3en0  ROTL		Rn
 
 Rn=(Rn SHL 1)|(Rn SHR 31)
 
 Rotate the value in Rn left by 1 bit.
 
+This operation is only valid in Lane 1.
+
 
 === ROTR ===
 
-* 33n5	ROTR	Rn
+* F035_3en0  ROTR		Rn
 
 Rn=(Rn SHR 1)|(Rn SHL 31)
 
 Rotate the value in Rn right by 1 bit.
+
+This operation is only valid in Lane 1.
+
+
+=== ROTL (3R) ===
+
+* F0nm_3go2  ROTL.Q		Rm, Ro, Rn		//(ALU) Rotate Left (64b)
+* F0nm_3go6  ROTL.L		Rm, Ro, Rn		//(ALUX) Rotate Left (32b)
+* F0nm_3Go6  ROTLX		Xm, Ro, Xn		//(ALUX) Rotate Left (128b)
+
+Rotate the value in Rn left by Ro.
+
+This operation is only valid in Lane 1.
+
+
+=== ROTR (3R) ===
+
+** F0nm_3go3  ROTR.Q	Rm, Ro, Rn		//(ALU) Rotate Right (64b)
+
+Rotate the value in Rn right by Ro.
+
+This operation is only valid in Lane 1.
 
 
 === RTE ===
@@ -1040,7 +1124,14 @@ Initiates the behavior for returning from an exception handler (described elsewh
 Return from Subroutine.
 This effectively restores the value from LR into PC, transferring control back to LR.
 
-RTSU will be functionally equivalent to RTS with the main exception that LR may not have been modified within an implementation-dependent number of instructions (based on the number of instructions which may be "in-flight" in the processor's execution pipeline). This is to allow the instruction to be treated like a direct unconditional branch.
+RTSU will be functionally equivalent to RTS with the main exception that LR may not have been modified within an implementation-dependent number of instructions (based on the number of instructions which may be "in-flight" in the processor's execution pipeline). This is to allow the instruction to be treated like a direct unconditional branch. The result of modifying LR within the pipeline is undefined.
+
+With RTS, the branch predictor may treat it as a predicted branch.
+
+The high order 16 bits of LR will contain saved user flag states:
+* LR(63:52) will be copied to SR(15: 4)
+* LR(51:50) will be copied to SR(27:26)
+* LR(49:48) will be copied to SR( 1: 0)
 
 
 === SBB ===
@@ -1110,11 +1201,11 @@ The Shift Value will behave as if it were a sign-extended byte. Positive values 
 For SHAD, the shift will be 32-bit modular.
 
 
-=== SHAD.Q ===
+=== SHADQ ===
 
-* F0nm_1G6C  SHAD.Q		Rm, Rn
-* F0nm_5Go4  SHAD.Q		Rm, Ro, Rn
-* F2nm_8Pjj  SHAD.Q		Rm, #imm9, Rn
+* F0nm_1G6C  SHADQ		Rm, Rn
+* F0nm_5Go4  SHADQ		Rm, Ro, Rn
+* F2nm_8Pjj  SHADQ		Rm, #imm9, Rn
 
 Barrel Shift, Arithmetic.
 Operates on a 64-bit value.
@@ -1122,6 +1213,16 @@ Operates on a 64-bit value.
 The Shift Value will behave as if it were a sign-extended byte. Positive values will encode left-shifts whereas negative values will encode right shifts.
 
 For SHADQ, the shift will be 64-bit modular.
+
+
+=== SHADX ===
+
+* F0nm_3Go4  SHADX		Xm, Ro, Xn		//(ALUX) Shift Arithmetic (128b)
+
+Barrel Shift, Arithmetic.
+Operates on a 128-bit value.
+
+The Shift Value will behave as if it were a sign-extended byte. Positive values will encode left-shifts whereas negative values will encode right shifts.
 
 
 === SHLD ===
@@ -1141,9 +1242,9 @@ For SHLD, the shift will be 32-bit modular.
 
 === SHLDQ ===
 
-* F0nm_1G7C  SHLD.Q		Rm, Rn
-* F0nm_5Go5  SHLD.Q		Rm, Ro, Rn
-* F2nm_9Pjj  SHLD.Q		Rm, #imm9u, Rn
+* F0nm_1G7C  SHLDQ		Rm, Rn
+* F0nm_5Go5  SHLDQ		Rm, Ro, Rn
+* F2nm_9Pjj  SHLDQ		Rm, #imm9u, Rn
 
 Barrel Shift, Logical.
 Operates on a 64-bit value.
@@ -1151,6 +1252,16 @@ Operates on a 64-bit value.
 The Shift Value will behave as if it were a sign-extended byte. Positive values will encode left-shifts whereas negative values will encode right shifts.
 
 For SHLD.Q, the shift will be 64-bit modular.
+
+
+=== SHLDX ===
+
+* F0nm_3Go5  SHLDX		Xm, Ro, Xn		//(ALUX) Shift Logical (128b)
+
+Barrel Shift, Logical.
+Operates on a 128-bit value.
+
+The Shift Value will behave as if it were a sign-extended byte. Positive values will encode left-shifts whereas negative values will encode right shifts.
 
 
 === SHAR ===
@@ -1167,10 +1278,10 @@ Positive values will correspond to a right shift, whereas negative values will b
 For SHAR, the shift will be 32-bit modular.
 
 
-=== SHAR.Q ===
+=== SHARQ ===
 
-* F0nm_2Go2  SHAR.Q		Rm, Ro, Rn
-* F2nm_8Pjj  SHAD.Q		Rm, -Imm9, Rn
+* F0nm_2Go2  SHARQ		Rm, Ro, Rn
+* F2nm_8Pjj  SHADQ		Rm, -Imm9, Rn
 
 Barrel Shift, Arithmetic Right.
 Operates on a 64-bit value.
@@ -1180,6 +1291,18 @@ The Shift Value will behave as if it were a sign-extended byte. Positive values 
 Positive values will correspond to a right shift, whereas negative values will be undefined. The immediate form will be encoded by inverting the sign.
 
 For SHADQ, the shift will be 64-bit modular.
+
+
+=== SHARX ===
+
+* F0nm_3Go2  SHARX		Xm, Ro, Xn		//(ALUX) Shift Arithmetic (128b)
+
+Barrel Shift, Arithmetic Right.
+Operates on a 128-bit value.
+
+The Shift Value will behave as if it were a sign-extended byte. Positive values will encode left-shifts whereas negative values will encode right shifts.
+
+Positive values will correspond to a right shift, whereas negative values will be undefined. The immediate form will be encoded by inverting the sign.
 
 
 === SHLR ===
@@ -1198,15 +1321,25 @@ For SHLR, the shift will be 32-bit modular.
 
 === SHLRQ ===
 
-* F0nm_2Go3  SHLR.Q		Rm, Ro, Rn
-* F2nm_9Pjj  SHLD.Q		Rm, -Imm9, Rn
+* F0nm_2Go3  SHLRQ		Rm, Ro, Rn
+* F2nm_9Pjj  SHLDQ		Rm, -Imm9, Rn
 
 Barrel Shift, Logical Right.
 Operates on a 64-bit value.
 
 Positive values will correspond to a right shift, whereas negative values will be undefined. The immediate form will be encoded by inverting the sign.
 
-For SHLR.Q, the shift will be 64-bit modular.
+For SHLRQ, the shift will be 64-bit modular.
+
+
+=== SHLRX ===
+
+* F0nm_3Go3  SHLRX		Xm, Ro, Xn		//(ALUX) Shift Logical (128b)
+
+Barrel Shift, Logical Right.
+Operates on a 128-bit value.
+
+Positive values will correspond to a right shift, whereas negative values will be undefined. The immediate form will be encoded by inverting the sign.
 
 
 === SLEEP ===
@@ -1539,7 +1672,9 @@ Packed Shuffle of DWord element, operating on a logical 128-bit register.
 === PSCHxx.W ===
 
 * F0nm_2goA  PSCHEQ.W	Rm, Ro, Rn
+* F0nm_2GoA  PSCHEQ.B	Rm, Ro, Rn
 * F0nm_2goB  PSCHNE.W	Rm, Ro, Rn
+* F0nm_2GoB  PSCHNE.B	Rm, Ro, Rn
 
 Checks if the elements in Rm match those in Ro, storing the index of the first match into Rn.
 
@@ -1548,31 +1683,37 @@ SR.T is updated based on whether or not any match was found.
 PSCHEQ will update Rn and SR.T based on the first matching element.
 PSCHNE will update Rn and SR.T based on the first non-matching element.
 
+Elements may be either Packed Word or Packed Byte.
+
 
 
 === RGB Pack/Unpack ===
 
-* F0nm_1g2E  RGB5PCK32		Rm, Rn		//(RGB) RGB555 Pack from RGB32
-* F0nm_1G2E  RGB5PCK64		Rm, Rn		//(RGB) RGB555 Pack from RGB64
-* F0nm_1g3E  RGB5UPCK32		Rm, Rn		//(RGB) RGB555 Unpack to RGB32
-* F0nm_1G3E  RGB5UPCK64		Rm, Rn		//(RGB) RGB555 Unpack to RGB64
-* F0nm_1G4E  RGB32PCK64		Rm, Rn		//(RGB) RGB32 Pack from RGB64
-* F0nm_1G5E  RGB32UPCK64	Rm, Rn		//(RGB) RGB32 Unpack to RGB64
+* F0nm_1g2E  RGB5PCK32		Rm, Rn		//(RGB) RGB555A Pack from RGBA32
+* F0nm_1G2E  RGB5PCK64		Rm, Rn		//(RGB) RGB555A Pack from RGBA64
+* F0nm_1g3E  RGB5UPCK32		Rm, Rn		//(RGB) RGB555A Unpack to RGBA32
+* F0nm_1G3E  RGB5UPCK64		Rm, Rn		//(RGB) RGB555A Unpack to RGBA64
+* F0nm_1G4E  RGB32PCK64		Rm, Rn		//(RGB) RGB32 Pack from RGBA64
+* F0nm_1G5E  RGB32UPCK64	Rm, Rn		//(RGB) RGB32 Unpack to RGBA64
 
 Pack or Unpack RGB values.
 Pack will convert from a wider format to a narrower one.
 Unpack will convert from a narrower format to a wider one.
 
-RGB555:
+RGB555A:
 * 0rrrrrgggggbbbbb, Opaque
 * 1rrrraggggabbbba, Translucent (3 bit Alpha)
 
-Unpacking to RGB555 to RGB32 will mirror the high bits of each component into the low bits, so 43210 is expanded to 8 bits as 43210432. Note that the alpha-blended case will unpack RGB the same as in the opaque case, so 4321a becomes 4321a432. The alpha value will be different, where translucent values will instead fill the low-order bits with 0.
+Unpacking to RGB555A to RGB32 will mirror the high bits of each component into the low bits, so 43210 is expanded to 8 bits as 43210432. Note that the alpha-blended case will unpack RGB the same as in the opaque case, so 4321a becomes 4321a432.
 
-Unpacking to RGB64 will repeat each RGB32 component twice, for all components.
-Unpacking RGB555 to RGB64 will behave as if the value were first unpacked to RGB32 and then to RGB64.
+When unpacking Alpha, the low order bits will be filled with zeroes.
+In the case of opaque pixels (MSB is zero), all alpha bits will be set to ones.
 
-Packing will do the reverse process, keeping only the high order bits and discarding the rest. When packing to RGB555, if the high 4 bits of Alpha are Set, then the pixel will be treated as opaque (and MSB will be clear), otherwise the MSB will be set and the LSB of each component will contain the one of the high 3 bits of the Alpha channel.
+Unpacking to RGBA64 will repeat each RGBA32 component twice, for all components.
+
+Unpacking RGB555A to RGBA64 will behave as if the value were first unpacked to RGBA32 and then from RGBA32 to RGBA64.
+
+Packing will do the reverse process, keeping only the high order bits and discarding the rest. When packing to RGB555A, if the high 4 bits of Alpha are Set, then the pixel will be treated as opaque (and MSB will be clear), otherwise the MSB will be set and the LSB of each component will contain the one of the high 3 bits of the Alpha channel.
 
 
 === SWxP.x (GSV) ===
@@ -1601,6 +1742,77 @@ SWAP.x will exchange a the low element with another element, whereas SWCP.x will
 Other than the first element, the others will be labeled as Low, Middle, and High. Low will correspond to the lower-order bits of the register, and High will correspond with the higher order bits.
 
 
+=== BLKUTX1 (RGB) ===
+
+* F0nm_2goC  BLKUTX1	Rm, Ro, Rn
+
+Extract pixels from blocks encoded in UTX1.
+
+UTX1 will encode 16 pixels in 32-bits (2bpp).
+
+The Rm field will give the pixel block, and Ro will give an index into this block. Only the low order bits of Ro will be used, with any other bits being ignored.
+
+The output given in Rn will be in unpacked RGBA64 form, with the alpha channel set as FFFF.
+
+For UTX1, the colors endpoints will be given as an RGB444 center, and a 4-bit Delta (YMax-YMin), with 16-bits for pixel data: PPPPDRGB.
+
+The RGB components and delta will be expanded to 8 bits by repeating the nybble.
+
+The Delta will be used to calculate the minimum and maximum colors, and will need to be chosen such that the RGB components do not overflow or underflow.
+
+Where:
+* Cm=Cc-(D>>1);		//Minimum
+* Cn=Cm+D;			//Maximum
+* Repeated for all 3 components.
+
+Within the pixel bits, 0 will select the minimum color, and 1 will select the maximum color.
+
+
+=== BLKUTX2 (RGB) ===
+
+* F0nm_2GoC  BLKUTX2	Rm, Ro, Rn
+
+Extract pixels from blocks encoded in UTX2.
+
+UTX2 will encode 16 pixels in 64-bits (4bpp).
+
+The Rm field will give the pixel block, and Ro will give an index into this block. Only the low order bits of Ro will be used, with any other bits being ignored.
+
+The output given in Rn will be in unpacked RGBA64 form.
+
+For UTX2, a pair of RGB555A endpoints will be given:
+* (15: 0): Color A
+* (31:16): Color B
+* (63:32): Pixel Bits (4x4, 2bpp)
+
+The alpha bits of the first and second endpoint will encode a mode (A,B):
+* 00: Opaque Block, Linear Interpolation.
+** Both endpoints will be interpreted as being Opaque.
+* 01: Bit-Select Alpha
+** Both endpoints will be interpreted as having Alpha.
+* 10: Reserved
+* 11: Translucent Block, Linear Interpolation.
+** Both endpoints will be interpreted as having Alpha.
+
+With linear interpolation, for each 2 bit pixel:
+* 00: ColorB
+* 01: 2/3*ColorB + 1/3*ColorA
+* 10: 1/3*ColorB + 2/3*ColorA
+* 11: ColorA
+
+For interpolated translucent blocks, the alpha will be interpolated along with the color.
+
+
+For bit select alpha, the high bit will be interpreted as selecting the color, with the low bit selecting the alpha. No interpolation will be performed.
+
+With bit-selection, for each 2 bit pixel:
+* 00: ColorB, AlphaB
+* 01: ColorB, AlphaA
+* 10: ColorA, AlphaB
+* 11: ColorA, AlphaA
+
+Pixel ordering will be such that 0 refers to the pixel at the low order bit position, and 15 at the high order bit position. These operations will not care about the internal pixel ordering within the block (which may be either raster or morton).
+
 
 == GFP Instructions (GPR FPU Ops, Optional) ==
 
@@ -1627,12 +1839,13 @@ The nominal format of the BJX2 FPU is 64-bit Double.
 
 
 There will be a second level of FPU instructions under the name GFPX:
-* Adds FMAC
 * Adds Binary128
 ** At an implementation defined precision.
 * Rounding is tightened to 0.51 ULP for base ops.
 
-Binary128 support will be defined as, at a minimum, operating internally with a 52 bit mantissa, similar to that of Double. However, the supported exponent range and mantissa may also be larger than those of Double.
+Another Extension, GFP_MAC, will add FMAC:
+* Adds FMAC
+
 
 For now, the "baseline" Binary128 support will define:
 * 72-bit mantissa (for the portion treated as significant).
