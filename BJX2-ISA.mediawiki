@@ -23,9 +23,9 @@ Multiple subset profiles will exist, and some features will be optional.
 
 Several ISA Profiles may exist:
 * A: Full, Full Features, 48-bit address space.
-* B: Lite + GFP + Fix32
+* B: Lite + Fix32 + GFP
 * C: Basic, Partial Features, 32-bit address space.
-* D: Lite + Fix32
+* D: Lite + Fix32 + SoftFPU
 * E: Lite + SoftFPU
 * F: Lite + GFP
 
@@ -39,8 +39,8 @@ BJX2 Full Profile
 * Will use a 48 bit virtual address space.
 * Will use a 32 or 48 bit physical address space.
 * Will support 16, 32, and 64/96 bit instruction encodings.
-* Will support GSV, GFP, and JCMP.
-* Will support WEX2 3W.
+* Will support GSV, GFP, and GSVF.
+* Will support WEX2 3W, Jumbo, and MOVX2.
 * Support MULQ is optional.
 
 ABI: HardFP (GFP), Base-Relocatable or PBO.
@@ -66,9 +66,10 @@ ABI: HardFP (GFP)
 BJX2 Lite Profile
 * Will leave MMU and FPU as optional.
 * Will use a 32-bit (physical) address space.
-* Will not support GSV or JCMP.
+* Will not support GSV, GSVF, or JCMP.
 * Will support 16 and 32 bit instruction encodings.
 * Support for WEX is optional.
+* Support for Jumbo is optional.
 
 ABI: SoftFP
 * Absolute Addressing for ROM
@@ -95,19 +96,30 @@ ABI: SoftFP
 
 === Registers ===
 
-Registers:
+Registers (Baseline):
 * R0..R31, 64-bit
 ** There are 32, 64-bit GPRs.
 ** R0..R15 will be Primary GPRs (Partially excluding R0, R1, and R15).
 ** R16..R31 are Extended GPRs.
+* R32..R63, 64-bit, XGPR
+** Will only be encodable with XGPR or Op64 ops.
+** Encodings will only be valid if the core supports XGPR.
 * C0..C31, 64-bit.
 ** Control Registers.
 ** Not all of these necessarily exist.
-* S0..S31, 64-bit
-** Shadow Registers (Reserved).
-* R32..R63, Extended-2 Regs (Possible)
-** May not be encoded directly by most ops.
-** May alias with S0..S31.
+* S0..S31, 64-bit.
+** Reserved.
+
+Registers (Extended):
+* X0..X30, 128-bit
+** Will map to even numbered pairs of GPRs.
+** Encoded as an Xn register with the LSB Clear.
+** Currently, the results of accessing X0 or X14 are undefined.
+* X32..X62, 128-bit (XGPR)
+** Will exist as 128-bit registers within the XGPR space.
+** Encoded as an Xn register with the LSB Set.
+** Will logically exist as pairs.
+
 
 Special Purpose Registers:
 * R0 / DLR: Displacement/Low Register.
@@ -166,6 +178,7 @@ SR Bits:
 * 8..15: U0..U7, Context Dependent
 ** May be used as a Predicate Stack.
 * 16..23: Reserved
+* 26: WX2, WEX Secondary
 * 27: WXE, WEX Enable
 * 28: BL, Block Interrupts
 * 29: RB, Encodes the ISR register bank.
@@ -191,6 +204,13 @@ The JQ bit will effect the size of the address space:
 * Memory access will ignore high-order address bits.
 
 Clearing the WEX Enable flag will cause WEX instructions to be executed as scalar instructions on cores with WEX support. On other cores this flag will be ignored. This flag may be set of cleared depending on the results of the WEXMD operation.
+
+
+The Link Register (LR) will have the layout:
+* (63:52), Saved SR(15: 4), U and PQRO
+* (51:50), Saved SR(27:26), WXE, WX2
+* (48:48), Saved SR( 1: 0), S and T
+* (47: 0), Saved PC Address
 
 
 === Special Restrictions ===
@@ -341,18 +361,32 @@ Addresses in the MMIO range will be masked to 28 bits, which will be used as the
 
 Access to MMIO will require being in Supervisor mode, and will not be subject to address translation via the MMU.
 
-In 48-bit Mode, the address space will be extended (bits 32..47):
-* 0000: Behaves the same as in 32-bit mode.
-* 0001..7FFF: Userland (MMU).
+In 48-bit Mode, the address space will be extended (bits 32..47, Old):
+* / 0000: Behaves the same as in 32-bit mode.
+* / 0001..7FFF: Userland (MMU).
 * 8000..BFFF: System (MMU).
-* C000..FBFF: System (No MMU; Absolute ~ 46-bit address).
-* FC00..FFFF: Expanded Processor/Chipset/MMIO.
-** This supports a 42-bit MMIO Space.
-** FC00_0zzz_zzzz will identity map to Fzzz_zzzz.
+* / C000..FBFF: System (No MMU; Absolute ~ 46-bit address).
+* C000..CFFF: System (No MMU; Absolute 44-bit address).
+* D000..EFFF: Reserved.
+* / FC00..FFFF: Expanded Processor/Chipset/MMIO.
+** / This supports a 42-bit MMIO Space.
+** / FC00_0zzz_zzzz will identity map to Fzzz_zzzz.
+* F000..FFFF: Expanded Processor/Chipset/MMIO (44-bit).
+
+In 48-bit Mode (MMU), the address space will be extended (bits 32..47):
+* 0000..7FFF: Userland (MMU).
+* 8000..BFFF: System (MMU).
+* C000..CFFF: System (No MMU; 44-bit physical address).
+* D000..EFFF: Reserved.
+* F000..FFFF: Expanded Processor/Chipset/MMIO (44-bit MMIO Address).
+** FFFF_Fzzz_zzzz will identity map to Fzzz_zzzz (28-bit MMIO Address).
 
 
 If more DRAM exists than fits into the low 2GB, then addresses above the 4GB mark will be used for DRAM. It will be implementation defined how the DRAM region below the 2GB mark maps into this larger space.
 
+Change:
+* If JQ is Set, the MMIO range at 0000Fzzzzzzz will be disabled. In this case, the entire 47 bit userland will behave as a contiguous address range.
+* The 44-bit Expanded MMIO range will only be enabled if JQ is Set.
 
 
 === MMU ===
@@ -666,6 +700,10 @@ Note that the address mode used is not required to match the pointer width used 
 
 For branches and other instructions which directly use PC-relative addressing, only the low 32 bits are required to be computed. These instructions will be undefined if the target address crosses a 4GB boundary.
 
+For other cases, the nominal address calculation will be performed as 36 bits with a 33 bit sign-extended displacement. The remaining high-order address bits will be adjusted based on the results in the low-order bits.
+
+To support objects larger than those which support a 32 or 33 bit displacement, it will be necessary to use explicit ALU instructions.
+
 
 === Predicated Instructions ===
 
@@ -673,11 +711,11 @@ The instructions encoded in the predicated ranges will be otherwise equivalent t
 
 Predicated instructions will be executed if the state of SR.T matches their expected value. If the state of this flag does not match (at the time the instruction is executed), the instruction will function as a NOP.
 
-Instructions whose behavior already depends on SR.T or whose function is to update SR.T may not be encoded as predicated instructions. Branches and other control-flow instructions similarly may not be predicated.
+Instructions whose behavior already depends on SR.T or whose function is to update SR.T may not be encoded as predicated instructions. Branches and other control-flow instructions similarly may not normally be predicated, with some exceptions.
 
 Examples of instructions which will not allow predication:
-* BRA, BSR, BT, and BF
-** RTS, RTSU, RTE, etc.
+* BT and BF
+* RTS, RTSU, RTE, etc.
 * CSELT and similar
 * CMPxx, ...
 * ADC, SBB
@@ -687,6 +725,14 @@ Similarly, instruction forms which are not otherwise encodable with predication 
 
 In the ASM syntax, they will be expressed via an "?T" or "?F" suffix:
 * MOV.B?T R3, (R5)	//Store if SR.T is True
+
+If BRA is predicated, its behavior will be analogous to the conditional forms:
+* BRA?T will behave the same as BT
+* BRA?F will behave the same as BF
+* BSR may be predicated.
+
+However:
+* BT and BF may not be predicated.
 
 
 Predicated Ranges will exist:
@@ -720,6 +766,8 @@ Notation:
 * i: Signed immediate bits
 * j: Unsigned immediate bits
 * d: Displacement bits
+* e/f/g/G: The 'E' field.
+* w/W: The 'W' field.
 * x: First Value Placeholder bits.
 * y: Second Value Placeholder bits.
 * z: Undefined/Pattern/Third Value, Placeholder bits.
@@ -762,14 +810,14 @@ Immediate Notation
 * Etc.
 
 
-Notation for the 'e' field:
+Notation for the 'E' field:
 * e: qnmi
 ** q(E.q)=Quadword/Alternate Operation
 *** Selects between MOV.L and MOVU.L
 *** Selects between CMPxx and CMPQxx
-** n(E.n)=Bit4 of Rn
-** m(E.m)=Bit4 of Rm
-** i(E.i)=Bit4 of Ro/Ri
+** n(E.n)=Bit 4 of Rn
+** m(E.m)=Bit 4 of Rm
+** i(E.i)=Bit 4 of Ro/Ri
 * f: qnii (If n is in n position)
 * f: qiin (If n is in o position)
 
@@ -780,6 +828,12 @@ Notation for the 'e' field:
 * P/p: 1nm0 / 0nm0
 * Q/q: 1nm1 / 0nm1
 
+Notation for the 'W' field:
+* w: wnmi
+** w (W.w): WEX (7zzz/9zzz)
+** n(W.n)=Bit 5 of Rn
+** m(W.m)=Bit 5 of Rm
+** i(W.i)=Bit 5 of Ro/Ri
 
 Canonical F0 Block Instruction:
 * F0nm_ZeoZ
@@ -884,7 +938,7 @@ Instruction Space
 
 ** 3002  -
 ** 3012  RTSU						//PC=LR, Hint
-** 3022  SYSCALL						//Throw(DLR)
+** 3022  SYSCALL					//Throw(DLR)
 ** 3032  -
 ** 3042  -
 ** 3052  -
@@ -931,22 +985,23 @@ Instruction Space
 ** 31nE  -
 ** 31nF  -
 
-** 32n0  BRA	Rn					//Branch to address given in Rn
-** 32n1  BSR	Rn					//Branch Subroutine given by Rn
-** 32n2  BT		Rn
-** 32n3  BF		Rn
+** 32n0  JMP	Rn					//Branch to address given in Rn
+** 32n1  JSR	Rn					//Branch Subroutine given by Rn
+** 32n2  JT		Rn
+** 32n3  JF		Rn
 ** 32n4  EXTU.B	Rn
 ** 32n5  EXTU.W	Rn
 ** 32n6  EXTS.B	Rn
 ** 32n7  EXTS.W	Rn
-** 32n8  -
-** 32n9  -
-** 32nA  -
-** 32nB  -
-** 32nC  -
-** 32nD  -
-** 32nE  -
-** 32nF  -
+
+** 32n8  BRA.B	(PC, Rn)			//(Op24) Byte Aligned Branch
+** 32n9  BSR.B	(PC, Rn)			//(Op24) Byte Aligned Branch
+** 32nA  BT.B	(PC, Rn)			//(Op24) Byte Aligned Branch
+** 32nB  BF.B	(PC, Rn)			//(Op24) Byte Aligned Branch
+** 32nC  BRA.L	(PC, Rn)			//DWord Aligned Branch
+** 32nD  BSR.L	(PC, Rn)			//DWord Aligned Branch
+** 32nE  BT.L	(PC, Rn)			//DWord Aligned Branch
+** 32nF  BF.L	(PC, Rn)			//DWord Aligned Branch
 
 ** 33n0  NOT	Rn					//Rn=~Rn
 ** 33n1  NEG	Rn					//Rn=(~Rn)+1
@@ -1051,7 +1106,8 @@ Instruction Space
 ** 6Enj  CMPGT		#imm4u, Rk		//Rn==Imm4, Zero Extend
 ** 6Fnj  CMPGE		#imm4u, Rk		//Rn==Imm4, Zero Extend
 
-* 7zzz ( Reserved )
+* 7zzz  ( XGPR Escape )
+** 7wnm-ZeoZ
 
 * 8zzz ( MOV.L 1000-rddd-nnnn-mmmm, r=Store/Load )
 ** 80nm  MOVU.L		(Rm), Rn
@@ -1071,7 +1127,8 @@ Instruction Space
 ** 8Enm  MOV.L		(Rm, 24), Rn
 ** 8Fnm  MOV.L		(Rm, 28), Rn
 
-* 9zzz ( Drop / Reserved )
+* 9zzz  ( XGPR Escape )
+** 9wnm-Zeii
 
 * Ajjj  LDIZ		#imm12u, DLR	//Load 12 bit value into DLR (Zero Extend)
 * Bjjj  LDIN		#imm12u, DLR	//Load 12 bit value into DLR (One Extend)
@@ -1164,22 +1221,25 @@ F0zz Instruction Block:
 
 * F0zz_1zzz
 ** F0nm_1go0  ADD		Rm, Ro, Rn			//Rn=Rm+Ro
-** F0nm_1Go0 ? ADD		Rm, #imm5, Rn		//(PrWEX) Rn=Rm+Imm
+** F0nm_1Go0  ADDX		Xm, Xo, Xn			//(ALUX) Xn=Xm+Xo
 ** F0nm_1go1  SUB		Rm, Ro, Rn			//Rn=Rm-Ro
-** F0nm_1Go1 ? SUB		Rm, #imm5, Rn		//(PrWEX) Rn=Rm-Imm
+** F0nm_1Go1  SUBX		Xm, Xo, Xn			//(ALUX) Xn=Xm-Xo
 ** F0nm_1go2  MULS		Rm, Ro, Rn			//Rn=Rm*Ro (Signed Result)
-** F0nm_1Go2 ? MULS.Q	Rm, Ro, Rn			//(MULQ) Signed 64b Result
+** F0nm_1Go2  MULS.Q	Rm, Ro, Rn			//(MULQ) Signed 64b Result
 ** F0nm_1go3  MULU		Rm, Ro, Rn			//Rn=Rm*Ro (Unsigned Result)
-** F0nm_1Go3 ? MULU.Q	Rm, Ro, Rn			//(MULQ) Unsigned 64b Result
+** F0nm_1Go3  MULU.Q	Rm, Ro, Rn			//(MULQ) Unsigned 64b Result
 ** F0nm_1eo4  -
 ** F0nm_1go5  AND		Rm, Ro, Rn			//Rn=Rm AND Ro
-** F0nm_1Go5 ? AND		Rm, #imm5, Rn		//(PrWEX) Rn=Rm AND Imm
+** F0nm_1Go5  ANDX		Xm, Xo, Xn			//(ALUX) Xn=Xm&Xo
 ** F0nm_1go6  OR		Rm, Ro, Rn			//Rn=Rm OR  Ro
-** F0nm_1Go6 ? OR		Rm, #imm5, Rn		//(PrWEX) Rn=Rm OR Imm
+** F0nm_1Go6  ORX		Xm, Xo, Xn			//(ALUX) Xn=Xm|Xo
 ** F0nm_1go7  XOR		Rm, Ro, Rn			//Rn=Rm XOR Ro
-** F0nm_1Go7 ? XOR		Rm, #imm5, Rn		//(PrWEX) Rn=Rm XOR Imm
+** F0nm_1Go7  XORX		Xm, Xo, Xn			//(ALUX) Xn=Xm^Xo
 
 ** F0nm_1ez8
+*** F0nm_1GC8 CMPXEQ	Rm, Rn				//(ALUX) Rn==Rm
+*** F0nm_1GD8 CMPXHI	Rm, Rn				//(ALUX) Unsigned Rn GT Rm
+*** F0nm_1GE8 CMPXGT	Rm, Rn				//(ALUX) Signed Rn GT Rm
 
 ** F0nm_1ez9
 *** F0nm_1g09 ADD		Rm, Rn				//Rn=Rn+Rm
@@ -1196,8 +1256,8 @@ F0zz Instruction Block:
 *** F0nm_1g79 XOR		Rm, Rn				//
 *** F0nm_1g89 MOV		Rm, Rn				//Rn=Rm
 *** F0nm_1G89 MOVX		Rm, Rn				//MOV, 128-bit
-*** F0nm_1g99 /
-*** F0nm_1G99 /
+*** F0nm_1g99 MOV		Sm, Sn
+*** F0nm_1G99 -
 *** F0nm_1gA9 MOV		Rm, Cn				//Cn=Rm
 *** F0nm_1GA9 SETTRAP	Rn, (Rm)			//(Opt/Dbg) Set Trap Mode
 *** F0nm_1gB9 MOV		Cm, Rn				//Rn=Cm
@@ -1244,8 +1304,10 @@ F0zz Instruction Block:
 ** F0nm_1ezB  / (GSV Block)
 
 ** F0nm_1ezC
-*** F0nm_1e0C  NOT		Rm, Rn				//Rn=~Rn
-*** F0nm_1e1C  NEG		Rm, Rn				//Rn=(~Rn)+1
+*** F0nm_1g0C  NOT		Rm, Rn				//Rn=~Rn
+*** F0nm_1G0C  NOTX		Xm, Xn				//(ALUX) Xn=~Xm
+*** F0nm_1g1C  NEG		Rm, Rn				//Rn=(~Rn)+1
+*** F0nm_1G1C  NEGX		Xm, Xn				//(ALUX) Xn=(~Xm)+1
 *** F0nm_1e2C  CLZ{Q}	Rm, Rn				//(CLZ) Count Leading Zeroes
 *** F0nm_1e3C  CTZ{Q}	Rm, Rn				//(CLZ) Count Trailing Zeroes
 *** F0nm_1e4C  BTRNS{Q}	Rm, Rn				//(CLZ) Bit Transpose
@@ -1258,9 +1320,9 @@ F0zz Instruction Block:
 *** F0nm_1g9C  EXTS.W	Rm, Rn				//Q=0, I=0
 *** F0nm_1G9C  EXTU.W	Rm, Rn				//Q=1, I=0
 
-*** F0nm_1gAC  MOV		Rm, Sn				//Cn=Rm
+*** F0nm_1gAC  MOV		Rm, Sn				//Sn=Rm
 *** F0nm_1GAC /? SWAP.L	(Rm), Rn			//Exchange Rn with memory at (Rm)
-*** F0nm_1gBC  MOV		Sm, Rn				//Rn=Cm
+*** F0nm_1gBC  MOV		Sm, Rn				//Rn=Sm
 *** F0nm_1GBC /? SWAP.Q	(Rm), Rn			//Exchange Rn with memory at (Rm)
 
 *** F0nm_1eCC / CLNZ{Q}	Rm, Rn				//(CLZ) Count Leading Ones
@@ -1269,16 +1331,20 @@ F0zz Instruction Block:
 *** F0nm_1eFC  CMP{Q}HS	Rm, Rn				//Unsigned Rn GE Rm
 
 ** F0nm_1ezD ? (GFP, GPR FPU, Opt)
-*** F0nm_1e0D  FLDCF		Rm, Rn		//Load Convert Float32 (Low Bits, ZX)
+*** F0nm_1g0D  FLDCF		Rm, Rn		//Load Convert Float32 (Low Bits, ZX)
+*** F0nm_1G0D  FLDCDX		Rm, Rn		//Load Convert Double (GFPX, F128)
 *** F0nm_1e1D  FLDCHF		Rm, Rn		//Load Convert Float32 (High Bits)
-*** F0nm_1e2D  FLDCI		Rm, Rn		//Load Convert Int
+*** F0nm_1g2D  FLDCI		Rm, Rn		//Load Convert Int
+*** F0nm_1G2D  FLDCXI		Rm, Rn		//Load Convert Int (GFPX, F128)
 *** F0nm_1e3D  FLDCH		Rm, Rn		//Load Convert Half (Low16)
-*** F0nm_1e4D  FSTCF		Rm, Rn		//Store Convert Float32 (Low Bits, ZX)
+*** F0nm_1g4D  FSTCF		Rm, Rn		//Store Convert Float32 (Low Bits, ZX)
+*** F0nm_1G4D  FSTCDX		Rm, Rn		//Store Convert Double (GFPX, F128)
 *** F0nm_1e5D  FSTCHF		Rm, Rn		//Store Convert Float32 (High Bits)
-*** F0nm_1e6D  FSTCI		Rm, Rn		//Store Convert Int
+*** F0nm_1g6D  FSTCI		Rm, Rn		//Store Convert Int
+*** F0nm_1G6D  FSTCXI		Rm, Rn		//Store Convert Int (GFPX, F128)
 *** F0nm_1e7D  FSTCH		Rm, Rn		//Store Convert Half (Low16)
-*** F0nm_1e8D  FNEG			Rm, Rn		//Negate
-*** F0nm_1e9D  FABS			Rm, Rn		//Absolute
+*** F0nm_1g8D  FNEG			Rm, Rn		//Negate
+*** F0nm_1g9D  FABS			Rm, Rn		//Absolute
 *** F0nm_1gAD  FCMPEQ		Rm, Rn		//SR.T=(FRn EQ FRm)
 *** F0nm_1GAD  FCMPXEQ		Xm, Xn		//SR.T=(FRn EQ FRm)  (GFPX)
 *** F0nm_1gBD  FCMPGT		Rm, Rn		//SR.T=(FRn GT FRm)
@@ -1297,11 +1363,27 @@ F0zz Instruction Block:
 *** F0nm_1G3E  RGB5UPCK64	Rm, Rn		//(RGB) RGB555 Unpack to RGB64
 *** F0nm_1G4E  RGB32PCK64	Rm, Rn		//(RGB) RGB32 Pack from RGB64
 *** F0nm_1G5E  RGB32UPCK64	Rm, Rn		//(RGB) RGB32 Unpack to RGB64
+*** F0nm_1g6E  -
+*** F0nm_1G6E  -
+*** F0nm_1g7E  -
+*** F0nm_1G7E  -
 
-*** F0nm_1gCE ? PLDCHLF		Rm, Rn		//Packed Half to Single (Low)
-*** F0nm_1gDE ? PLDCHHF		Rm, Rn		//Packed Half to Single (High)
-*** F0nm_1gEE ? PSTCHLF		Rm, Rn		//Packed Single to Half (Low)
-*** F0nm_1gFE ? PSTCHHF		Rm, Rn		//Packed Single to Half (High)
+*** F0nm_1g8E  PLDCM8SH		Rm, Rn		//(GSVF) RGB32SF Unpack to RGB64F
+*** F0nm_1G8E  PLDCM8UH		Rm, Rn		//(GSVF) RGB32UF Unpack to RGB64F
+*** F0nm_1g9E  PLDCM30AH	Rm, Rn		//(RGBF) RGB30A Unpack to RGB64F
+*** F0nm_1G9E  -
+*** F0nm_1gAE  PSTCM8SH		Rm, Rn		//(GSVF) RGB32SF Pack from RGB64F
+*** F0nm_1GAE  PSTCM8UH		Rm, Rn		//(GSVF) RGB32UF Pack from RGB64F
+*** F0nm_1gBE  PSTCM30AH	Rm, Rn		//(RGBF) RGB30A Pack from RGB64F
+*** F0nm_1GBE  -
+*** F0nm_1gCE  PLDCH		Rm, Rn		//(GSVF) Packed Half to Single (2x)
+*** F0nm_1GCE  PLDCHH		Rm, Rn		//(GSVF) Packed Half to Single (Hi)
+*** F0nm_1gDE -
+*** F0nm_1GDE -
+*** F0nm_1gEE  PSTCH		Rm, Rn		//(GSVF) Packed Single to Half (2x)
+*** F0nm_1GEE -
+*** F0nm_1gFE -
+*** F0nm_1GFE -
 
 ** F0nm_1ezF  -
 
@@ -1328,14 +1410,19 @@ F0zz Instruction Block:
 ** F0nm_2go9  MOVHLD	Rm, Ro, Rn			//(GSV) MOV, High and Low DWords
 ** F0nm_2Go9  MOVLHD	Rm, Ro, Rn			//(GSV) MOV, Low and High DWords
 ** F0nm_2goA  PSCHEQ.W	Rm, Ro, Rn			//(GSV) Check if Rm contains Ro
+** F0nm_2GoA  PSCHEQ.B	Rm, Ro, Rn			//(GSV) Check if Rm contains Ro
 ** F0nm_2goB  PSCHNE.W	Rm, Ro, Rn			//(GSV) Check if Rm contains Ro
-** F0nm_2goC  -
+** F0nm_2GoA  PSCHNE.B	Rm, Ro, Rn			//(GSV) Check if Rm contains Ro
+** F0nm_2goC  BLKUTX1	Rm, Ro, Rn			//(RGB) Extract Pixel, UTX1
+** F0nm_2GoC  BLKUTX2	Rm, Ro, Rn			//(RGB) Extract Pixel, UTX2
 ** F0nm_2goD  PADD.H	Rm, Ro, Rn			//(GSVF) Packed FADD (4x Half)
 ** F0nm_2GoD  PADDX.D	Xm, Xo, Xn			//(GSVFX) Packed FADD (2x Double)
 ** F0nm_2goE  PSUB.H	Rm, Ro, Rn			//(GSVF) Packed FSUB (4x Half)
 ** F0nm_2GoE  PSUBX.D	Xm, Xo, Xn			//(GSVFX) Packed FSUB (2x Double)
 ** F0nm_2goF  PMUL.H	Rm, Ro, Rn			//(GSVF) Packed FMUL (4x Half)
 ** F0nm_2GoF  PMULX.D	Xm, Xo, Xn			//(GSVFX) Packed FMUL (2x Double)
+
+* F0zz_3zzz (Various 1R/2R/3R Ops)
 
 ** F0zz_3en0  (Single Register Ops, Mirror 3znz)
 *** 1111_0000_zzzz_zzzz_0011_qzzn_nnnn_0000 (1R)
@@ -1381,10 +1468,19 @@ F0zz Instruction Block:
 *** F01C_3en0  INVIC	Rn
 *** F01D_3en0  INVDC	Rn
 
-*** F020_3en0  BRA		Rn
-*** F021_3en0  BSR		Rn
-*** F022_3en0  BT		Rn
-*** F023_3en0  BF		Rn
+*** F020_3en0  JMP		Rn
+*** F021_3en0  JSR		Rn
+*** F022_3en0  JT		Rn
+*** F023_3en0  JF		Rn
+
+*** F028_3en0  BRA.B	(PC, Rn)	//(Op24) BRA, Byte Scale
+*** F029_3en0  BSR.B	(PC, Rn)	//(Op24) BSR, Byte Scale
+*** F02A_3en0  BT.B		(PC, Rn)	//(Op24) BT, Byte Scale
+*** F02B_3en0  BF.B		(PC, Rn)	//(Op24) BF, Byte Scale
+*** F02C_3en0  BRA.L	(PC, Rn)	//Branch, DWord Scale
+*** F02D_3en0  BSR.L	(PC, Rn)	//Branch, DWord Scale
+*** F02E_3en0  BT.L		(PC, Rn)	//Branch, DWord Scale
+*** F02F_3en0  BF.L		(PC, Rn)	//Branch, DWord Scale
 
 *** F033_3en0  MOVNT	Rn
 *** F034_3en0  ROTL		Rn
@@ -1404,11 +1500,22 @@ F0zz Instruction Block:
 *** F082_3en0  /
 *** F083_3en0  /
 
-*** F0nm_3ez7  SWxP.x	Rm, Rn		//(GSV) SWAP and SWCP
+** F0nm_3eo1  -
+** F0nm_3go2  ROTLQ		Rm, Ro, Rn		//(ALU) Rotate Left (64b)
+** F0nm_3Go2  SHARX		Xm, Ro, Xn		//(ALUX) Shift Arithmetic (128b)
+** F0nm_3go3  ROTRQ		Rm, Ro, Rn		//(ALU) Rotate Right (64b)
+** F0nm_3Go3  SHLRX		Xm, Ro, Xn		//(ALUX) Shift Logical (128b)
+** F0nm_3go4  -
+** F0nm_3Go4  SHADX		Xm, Ro, Xn		//(ALUX) Shift Arithmetic (128b)
+** F0nm_3go5  -
+** F0nm_3Go5  SHLDX		Xm, Ro, Xn		//(ALUX) Shift Logical (128b)
+** F0nm_3go6  ROTL.L	Rm, Ro, Rn		//(ALUX) Rotate Left (32b)
+** F0nm_3Go6  ROTLX		Xm, Ro, Xn		//(ALUX) Rotate Left (128b)
+** F0nm_3ez7  SWxP.x	Rm, Rn			//(GSV) SWAP and SWCP
 
-*** F0nm_3ez8  (2R Block)
-*** ...
-*** F0nm_3ezF  (2R Block)
+** F0nm_3ez8  (2R Block)
+** ...
+** F0nm_3ezF  (2R Block)
 
 * F0nm_4eoz (Follows same pattern as F0nm_0zz0)
 ** F0nm_4eo0 ? MOV.X	Xn, (Rm, Disp5)		//(MOVX2) Store Pair
@@ -1430,21 +1537,21 @@ F0zz Instruction Block:
 
 * F0zz_5zzz
 ** F0nm_5go0  CSELT		Rm, Ro, Rn			//Rn=SR.T?Rm:Ro
-** F0nm_5Go0 / PCSELT.L	Rm, Ro, Rn			//(GSV) Packed CSELT (DWord)
-** F0nm_5go1 ? PMULS.W	Rm, Ro, Rn			//(GSV) Packed Multiply (2x16->2x32)
-** F0nm_5Go1 ? PMULU.W	Rm, Ro, Rn			//(GSV) Packed Multiply (2x16->2x32)
+** F0nm_5Go0  NOP3		Rm, Ro, Rn			//NOP (3-Register)
+** F0nm_5go1  PMULS.W	Rm, Ro, Rn			//(GSV) Packed Multiply (2x16->2x32)
+** F0nm_5Go1  PMULU.W	Rm, Ro, Rn			//(GSV) Packed Multiply (2x16->2x32)
 ** F0nm_5go2  DMULS.L	Rm, Ro, Rn			//(MULL) Sx 32b Mul (32*32->64)
-** F0nm_5Go2 ? DMULS.Q	Rm, Ro, Xn			//(MULQ) Sx 64b Mul (64*64->128)
+** F0nm_5Go2  DMULS.Q	Rm, Ro, Xn			//(MULQ) Sx 64b Mul (64*64->128)
 ** F0nm_5go3  DMULU.L	Rm, Ro, Rn			//(MULL) Zx 32b Mul (32*32->64)
-** F0nm_5Go3 ? DMULU.Q	Rm, Ro, Xn			//(MULQ) Zx 64b Mul (64*64->128)
+** F0nm_5Go3  DMULU.Q	Rm, Ro, Xn			//(MULQ) Zx 64b Mul (64*64->128)
 
 ** F0nm_5eo4  SHAD{Q}	Rm, Ro, Rn
 ** F0nm_5eo5  SHLD{Q}	Rm, Ro, Rn
 
-** F0nm_5go6 ? PMULS.LW	Rm, Ro, Rn			//(GSV) Packed Mul (Low Word)
-** F0nm_5Go6 ? PMULU.LW	Rm, Ro, Rn			//(GSV) Packed Mul (Low Word)
-** F0nm_5go7 ? PMULS.HW	Rm, Ro, Rn			//(GSV) Packed Mul (High Word)
-** F0nm_5Go7 ? PMULU.HW	Rm, Ro, Rn			//(GSV) Packed Mul (High Word)
+** F0nm_5go6  PMULS.LW	Rm, Ro, Rn			//(GSV) Packed Mul (Low Word)
+** F0nm_5Go6  PMULU.LW	Rm, Ro, Rn			//(GSV) Packed Mul (Low Word)
+** F0nm_5go7  PMULS.HW	Rm, Ro, Rn			//(GSV) Packed Mul (High Word)
+** F0nm_5Go7  PMULU.HW	Rm, Ro, Rn			//(GSV) Packed Mul (High Word)
 
 ** F0nm_5go8  FADD		Rm, Ro, Rn			//(GFP) FADD
 ** F0nm_5Go8  FADDX		Xm, Xo, Xn			//(GFPX) FADD, Binary128
@@ -1452,8 +1559,8 @@ F0zz Instruction Block:
 ** F0nm_5Go9  FSUBX		Xm, Xo, Xn			//(GFPX) FSUB, Binary128
 ** F0nm_5goA  FMUL		Rm, Ro, Rn			//(GFP) FMUL
 ** F0nm_5GoA  FMULX		Xm, Xo, Xn			//(GFPX) FMUL, Binary128
-** F0nm_5goB  FMAC		Rm, Ro, Rn			//(GFPX) FMAC, Rn+=Rm*Ro
-** F0nm_5GoB  FMACX		Xm, Xo, Xn			//(GFPX) FMAC, Binary128
+** F0nm_5goB  FMAC		Rm, Ro, Rn			//(GFP_MAC) FMAC, Rn+=Rm*Ro
+** F0nm_5GoB  FMACX		Xm, Xo, Xn			//(GFP_MAC) FMAC, Binary128
 ** F0nm_5goC  ADDS.L	Rm, Ro, Rn			//Rn=Rm+Ro, ADD 32-bit, Sign Extend
 ** F0nm_5GoC  ADDU.L	Rm, Ro, Rn			//Rn=Rm+Ro, ADD 32-bit, Zero Extend
 ** F0nm_5goD  SUBS.L	Rm, Ro, Rn			//Rn=Rm-Ro, ADD 32-bit, Sign Extend
@@ -1464,6 +1571,27 @@ F0zz Instruction Block:
 ** F0nm_5GoF  MULU.W	Rm, Imm5u, Rn		//(MULW) Zx 16b Mul (16*16->32)
 
 * F0zz_6zzz
+** F0nm_6eo0  -
+** F0nm_6eo1  -
+** F0nm_6eo2  -
+** F0nm_6eo3  -
+** F0nm_6eo4  -
+** F0nm_6eo5  -
+** F0nm_6eo6  -
+** F0nm_6eo7  -
+** F0nm_6go8 ? BLKUTX2	Rm, Ro, Rn			//(RGB) Extract Pixel, UTX2 (Alt)
+** F0nm_6Go8 ? BLKUTX3H	Xm, Ro, Rn			//(RGBX) Extract Pixel, UTX3 HDR
+** F0nm_6go9 ? BLERP	Rm, Ro, Rn			//(RGBX) Linear Interpolate
+** F0nm_6Go9 ? BLKUTX3L	Xm, Ro, Rn			//(RGBX) Extract Pixel, UTX3 LDR
+** F0nm_6goA ? BLINTA	Rm, Ro, Rn			//(RGBX) Bilinear Interpolate (2p)
+** F0nm_6GoA ? BLINT	Xm, Xo, Xn			//(RGBX) Bilinear Interpolate
+
+** F0nm_6eoB  -
+** F0nm_6eoC  -
+** F0nm_6eoD  -
+** F0nm_6eoE  -
+** F0nm_6eoF  -
+
 
 * F0zz_7zzz
 *** F0nm_7ez8  (2R Block)
@@ -1551,15 +1679,15 @@ F2zz Instruction Block  (Imm9 Block):
 * F2nm_6gjj  OR			Rm, #imm9u, Rn		//
 * F2nm_7gjj  XOR		Rm, #imm9u, Rn		//
 
-* F2nm_8pjj  SHADQ		Rm, #imm8, Rn		//E.i=0
+* F2nm_8pjj  SHAD		Rm, #imm8, Rn		//E.i=0
 * F2nm_8Pjj  SHAD.Q		Rm, #imm8, Rn		//E.i=0
 * F2nm_8qjj  PSHUF.B	Rm, #imm8, Rn		//(GSV) E.i=1
 * F2nm_8Qjj  PSHUF.W	Rm, #imm8, Rn		//(GSV) E.i=1
 
 * F2nm_9pjj  SHLD		Rm, #imm8, Rn		//E.i=0
 * F2nm_9Pjj  SHLD.Q		Rm, #imm8, Rn		//E.i=0
-* F2nm_8qjj  PCONV		Rm, #imm8, Rn		//(GSVX) E.i=1, Packed Convert
-* F2nm_8Qjj  PCONVX		Rm, #imm8, Rn		//(GSVX) E.i=1, Packed Convert
+* F2nm_9qjj  PCONV		Rm, #imm8, Rn		//(GSVX) E.i=1, Packed Convert
+* F2nm_9Qjj  PCONVX		Rm, #imm8, Rn		//(GSVX) E.i=1, Packed Convert
 
 * F2nz_Aejj  -
 * F2nz_Bejj  -
@@ -1569,6 +1697,7 @@ F2zz Instruction Block  (Imm9 Block):
 ** F2n1_Cfjj  LDIN{D}	#imm10n, Rn				//(PrWEX) Alt
 ** F2n2_Cfjj  LDISH		#imm8u, Rn				//(PrWEX) Rn=(Rn<<8)|Imm8
 *** Jumbo: LDISH32	#imm32, Rn
+*** Jumbo+(E.m==1): (E.q?BSR:BRA) Disp33s		//?
 ** F2n3_Cfjj  LDIHI{Q}	#imm10u, Rn				//Load immed into High bits (31:22) or (63:54)
 ** F2n4_Cfjj  TST{Q}	#imm10u, Rn				//SR.T=!(Imm AND Rn)
 ** F2n5_Cfjj  TST{Q}	#imm10n, Rn				//SR.T=!(Imm AND Rn)
@@ -1586,10 +1715,12 @@ F2zz Instruction Block  (Imm9 Block):
 * F2nz_Dfjj
 ** F2n0_Dfjj  ADD{D}	#imm10u, Rn				//Rn=Rn+Imm10u
 ** F2n1_Dfjj  ADD{D}	#imm10n, Rn				//Rn=Rn+Imm10n
-** F2n2_Dfjj  MUL{S/U}.W	#imm10u, Rn				//Rn=Rn*Imm10u
-** F2n3_Dfjj  MUL{S/U}.W	#imm10n, Rn				//Rn=Rn*Imm10n
-** F2n4_Dfjj  -
-** F2n5_Dfjj  -
+** F2n2_Dfjj  MUL{S/U}.W	#imm10u, Rn			//Rn=Rn*Imm10u
+** F2n3_Dfjj  MUL{S/U}.W	#imm10n, Rn			//Rn=Rn*Imm10n
+** F2n4_Dfjj ? LDIROZ{Q}	#imm10u, Rn			//Load + ROTL
+** F2n5_Dfjj ? LDIRON{Q}	#imm10n, Rn			//Load + ROTL
+** F2n6_Dfjj  -
+** F2n7_Dfjj  -
 * F2nz_Efjj
 * F2nz_Ffjj
 
@@ -1625,6 +1756,12 @@ FAzz/FBzz Instructions:
 * FAjj_jjjj	 LDIZ	#imm24u, DLR		//Zero Extend
 * FBjj_jjjj	 LDIN	#imm24n, DLR		//One Extend
 
+Jumbo64 (Possible):
+* FEjj_jjjj_FAjj_jjjj	 LDIZ	#imm48u, DLR		//Zero Extend
+* FEjj_jjjj_FBjj_jjjj	 LDIN	#imm48n, DLR		//One Extend
+* FFjj_jjjj_FAjj_jjjj	 JMP	#abs48				//Abs48 Branch
+* FFjj_jjjj_FBjj_jjjj	 JSR	#abs48				//Abs48 Call
+
 
 ==== EAzz/EBzz/EEzz/EFzz PrWEX Instruction Blocks ====
 
@@ -1652,7 +1789,7 @@ The EDzz and EFzz block will repeat the EAzz and EBzz block, but differ in their
 
 Several Jumbo blocks will be defined:
 * FEjj_jjjj Jumbo Imm24
-* FFzz_jjjj Jumbo Reserved
+* FFwZ_zzzz Jumbo Op64
 
 Jumbo Instructions will be larger instructions (64 or 96 bits), composed of multiple conjoined instruction words.
 Jumbo instructions will begin with FEzz_zzzz, which will serve as a "jumbo prefix".
@@ -1696,20 +1833,81 @@ Use with the F0 block will depend on the instruction:
 ** EI will serve as a sign-extension bit.
 
 
-Use of two jumbo prefixes followed by an F8-block instruction will encode an instruction with a 64-bit immediate.
+Use of two Jumbo Imm24 prefixes followed by an F8-block instruction will encode an instruction with a 64-bit immediate.
+
+Note that in the Imm64 case, the zero vs one extended distinction no longer exists.
+
+The layout of the F8 block will thus be modified slighly with XGPR and two Imm24 prefixes (Jumbo96):
+* FE-FE F80n_iiii  LDI		#imm64, Rn		//R0..R15
+* FE-FE F81n_iiii  LDI		#imm64, Rk		//R16..R31
+* FE-FE F82n_iiii  LDI		#imm64, Rk		//R32..R47
+* FE-FE F83n_iiii  LDI		#imm64, Rk		//R48..R63
+* FE-FE F84n_iiii  ADD		#imm64, Rn		//R0..R15
+* FE-FE F85n_iiii  ADD		#imm64, Rk		//R16..R31
+* FE-FE F86n_iiii  ADD		#imm64, Rn		//R32..R47
+* FE-FE F87n_iiii  ADD		#imm64, Rk		//R48..R63
 
 
 ==== Jumbo Op64 ====
 
-Possible:
-Jumbo with certain blocks may escape into an alternate set of encoding spaces.
+* FF00_0ddd_F0dd_Cddd  BRA	(PC, Disp33s)
+* FF00_0ddd_F0dd_Dddd  BSR	(PC, Disp33s)
+* FFjj_jjjj_FAjj_jjjj  JMP	#abs48				//Abs48 Branch
+* FFjj_jjjj_FBjj_jjjj  JSR	#abs48				//Abs48 Call
 
-* FEZZ_iiii_F0nm_AeiZ  "OP Rm, Imm21, Rn"
-* FEZZ_iiii_F0nm_BeoZ  "OP Rm, Ro, Imm16, Rn"
+Alternative 2 (Hx, W0):
+* FFw0_0pzz_F0nm_ZeoZ  "OP Rm, Ro, Rn"
+* FFw0_0pii_F1nm_Zeii  "OP (Rm, Disp17s), Rn"
+* FFw0_0pii_F2nm_Zeii  "OP Rm, Imm17, Rn"
+* FFw0_0pii_F2nZ_Zeii  "OP Imm18, Rn"
+* FFw0_0pzz_E0nm_ZeoZ  "OP Rm, Ro, Rn" 
+* FFw0_0pii_E1nm_Zeii  "OP (Rm, Disp17s), Rn" 
+* FFw0_0pii_E2nm_Zeii  "OP Rm, Imm17, Rn" 
 
-* FEZZ_zzzz_F0nm_3eo8 ? "OP Rm, Ro, Rn" 
-* ..
-* FEZZ_zzzz_F0nm_3eoF ? "OP Rm, Ro, Rn" 
+* FFw0_iiii_F8Zn_iiii  "OP Imm33s, Rn"
+
+** These extend the existing encoding space
+** Relying on the base-op for predication and/or WEX.
+
+For instructions within the W0 encoding spaces, the 32-bits following the Jumbo Op64 prefix will represent the same encoding space as used by 32-bit ops. This is not necessarily true of operations in other encoding spaces.
+
+
+Immediate values may be extended by 8 bits:
+* Imm5u becomes Imm14s
+* Imm9u becomes Imm17u or Imm18s
+* Imm9n becomes Imm17n
+* Imm10u becomes Imm18u or Imm19s
+* Imm10n becomes Imm18n
+* Imm16u becomes Imm33s
+* Imm16n becomes Imm33s
+* Disp9u becomes Imm18s
+
+The extra bits are added between the base bits and E.i, so:
+* Imm18 = { Wi ? -1 : 0, Em, Ei, jbits(7:0), opw_b(7:0) }
+* Imm33s = { Wi ? -1 : 0, jbits(15:0), opw_b(15:0) }
+
+For certain ops, Imm17u or Imm18u may function instead as Imm18s or Imm19s.
+* In these cases, W.i will serve as a sign bit.
+* In other cases, W.i is Reserved or Must Be Zero.
+* In most cases, this will be for ops where:
+** No one-extended partner exists;
+** The existence of a one-extended partner would makes sense.
+
+For Imm5, W.i will function as a sign bit:
+* Imm14s = { Wi ? -1 : 0, Ei, jbits(7:0), opw_b(7:4) }
+
+
+'p' may define additional predicates (Possible):
+*  0, SR.T (Normal)
+*  1, SR.S (Alternate)
+*  2, -
+*  3, -
+*  4, SR.P (Alternate)
+*  5, SR.Q (Alternate)
+*  6, SR.R (Alternate)
+*  7, SR.O (Alternate)
+
+If alternate predication is not supported, the 'p' field Must Be Zero.
 
 
 ==== Jumbo Op48 ====
@@ -1769,6 +1967,95 @@ While following a generic pattern:
 * FEzz_zzzz_Ezzz  (N/E)
 * FEzz_zzzz_Fzzz  (N/E)
 
+
+==== Op24 (Possible) ====
+
+These are only intended to exist in microcontroller configurations.
+
+Escape case for 24-bit instructions:
+* ZZnm_eo (3R)
+* ZZnm_eZ (2R)
+
+These could improve code density over the 32-bit encodings.
+
+* 70nm_go  ADD		Rm, Ro, Rn
+* 70nm_Go  ADD		Rm, Imm5, Rn
+* 71nm_go  SUB		Rm, Ro, Rn
+* 71nm_Go  SUB		Rm, Imm5, Rn
+* 72nm_go  MULS		Rm, Ro, Rn
+* 73nm_go  MULU		Rm, Ro, Rn
+* 74nm_go  ADDS.L	Rm, Ro, Rn
+* 74nm_Go  SHAD		Rm, Imm5u, Rn
+* 75nm_go  AND		Rm, Ro, Rn
+* 75nm_Go  SHAD		Rm, Imm5n, Rn
+* 76nm_go  OR		Rm, Ro, Rn
+* 76nm_Go  SHLD		Rm, Imm5u, Rn
+* 77nm_go  XOR		Rm, Ro, Rn
+* 77nm_Go  SHLD		Rm, Imm5n, Rn
+
+* 78nm_ez  (2R Block)
+* ...
+* 7Fnm_ez  (2R Block)
+
+The 2R blocks encode the same instructions as the F0nm_1eo8 .. F0nm_1eoF block.
+
+
+Map:
+* 90nm_go  MOV.B	Rn, (Rm, Disp5)
+* 90nm_Go  LEA.B	(Rm, Disp5), Rn
+* 91nm_go  MOV.W	Rn, (Rm, Disp5)
+* 91nm_Go  LEA.W	(Rm, Disp5), Rn
+* 92nm_go  MOV.L	Rn, (Rm, Disp5)
+* 92nm_Go  LEA.L	(Rm, Disp5), Rn
+* 93nm_go  MOV.Q	Rn, (Rm, Disp5)
+* 93nm_Go  LEA.Q	(Rm, Disp5), Rn
+* 94nm_go  MOV.B	Rn, (Rm, Ro)
+* 94nm_Go  LEA.B	(Rm, Ro), Rn
+* 95nm_go  MOV.W	Rn, (Rm, Ro)
+* 95nm_Go  LEA.W	(Rm, Ro), Rn
+* 96nm_go  MOV.L	Rn, (Rm, Ro)
+* 96nm_Go  LEA.L	(Rm, Ro), Rn
+* 97nm_go  MOV.Q	Rn, (Rm, Ro)
+* 97nm_Go  LEA.Q	(Rm, Ro), Rn
+* 98nm_go  MOV.B	(Rm, Disp5), Rn
+* 98nm_Go  MOVU.B	(Rm, Disp5), Rn
+* 99nm_go  MOV.W	(Rm, Disp5), Rn
+* 99nm_Go  MOVU.W	(Rm, Disp5), Rn
+* 9Anm_go  MOV.L	(Rm, Disp5), Rn
+* 9Anm_Go  MOVU.L	(Rm, Disp5), Rn
+* 9Bnm_go  MOV.Q	(Rm, Disp5), Rn
+* 9Bdd_Gd  Bxx.B	(PC, disp13s)
+* 9Cnm_go  MOV.B	(Rm, Ro), Rn
+* 9Cnm_Go  MOVU.B	(Rm, Ro), Rn
+* 9Dnm_go  MOV.W	(Rm, Ro), Rn
+* 9Dnm_Go  MOVU.W	(Rm, Ro), Rn
+* 9Enm_go  MOV.L	(Rm, Ro), Rn
+* 9Enm_Go  MOVU.L	(Rm, Ro), Rn
+* 9Fnm_go  MOV.Q	(Rm, Ro), Rn
+* 9Fzz_Gn  (0R / 1R Space)
+
+
+Odd addresses may only encode a 16 or 24-bit operation.
+
+Bxx.B will be a byte-aligned branch op.
+
+
+==== Op32_XGPR (Possible) ====
+
+The XGPR space will use an encoding space which overlaps with Op24, and is as such mutually exclusive.
+
+Will use the encoding spaces:
+* 7wnm_ZeoZ, Maps to F0nm_ZeoZ
+* 9wnm_Zejj, Maps to F2nm_Zejj or F1nm_Zejj (W.i)
+
+The w and e fields will combine to add two additional bits to GPRs:
+* w: wnmi (Bit 5)
+* e: qnmi (Bit 4)
+
+With 'W.w' as the WEX bit.
+* With the Imm9/Disp9 space, W.i selects between the F2 and F1 block.
+** W.i=0: Map to F2
+** W.i=1: Map to F1
 
 
 === Wide Execution 2 (Optional) ===
