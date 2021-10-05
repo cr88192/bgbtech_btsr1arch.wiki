@@ -2,12 +2,14 @@ BJX2 RISC-V Extension (RVI)
 * Adds RISC-V Decoding to BJX2
 * For now, will focus on RV64I and RV64IC
 ** Will also support Zfinx / Zdinx
+* For now, will not support M or A extensions.
+** Though, MULW may be supported.
 
 SR(27:26):
 * 00: BJX2, WEX Disabled
 * 10: BJX2, WEX Enabled
 * 01: RISC-V, WEX Disabled (RV64IC)
-* 11: RISC-V, WEX Enabled (RV64I+WEX)
+* 11: RISC-V, WEX Enabled (RV64I + WEX)
 
 Register Mapping:
 * X0 -> ZZR
@@ -57,8 +59,6 @@ May be transformed into:
 
 Where the DispHi and Disp12 fields are reinterpreted as a 33-bit Jumbo Encoding. This conversion will elminitate the carry from the prefix.
 
-It is assumed that code will be transformed from RV64I form to WEX form via a program loader, rather than by requiring the compiler to be aware of WEX. Programs making use of compressed instructions are to be excluded from WEX conversion in this context.
-
 Jumbo20S:
 * iiiiiii-iiiii-iiiii-iii-00000-11-0s110  JUMBO20S	Imm20_SV
 ** The 20-bit immediate will encode(31:12)
@@ -71,6 +71,11 @@ A pair of Jumbo prefixes may be used with an Imm12 instruction:
 * This form will only be allowed for ALU instructions.
 
 
+It is assumed that code will be transformed from RV64I form to WEX form via a program loader, rather than by requiring the compiler to be aware of WEX. However, the loader may need to infer the location of labels and may not wexify across any label (doing so has a high likelihood of breaking programs).
+
+Programs making use of compressed instructions are to be excluded from WEX conversion in this context.
+
+Encoding non RV64I instructions in a binary marked as RV64I will be undefined in this context.
 
 
 === Addressing ===
@@ -86,7 +91,7 @@ As a divergence from the RISC-V spec, JALR where the LSB is set in the result wi
 * 11: Jump back to BJX2 Mode, Enable WEX (Reserved).
 * The target for an Inter-ISA jump will require a 4-byte alignment.
 
-For BJX2 Cores with the RVI Extension (RISC-V Mode), JMP or JSR with the LSB set will jump into RISC-V Mode. This may be in either Scalar or WEX Mode.
+For BJX2 Cores with the RVI Extension, JMP or JSR with the LSB set will jump into RISC-V Mode. They may jump into either Scalar or WEX Mode.
 
 
 === FPU ===
@@ -96,6 +101,7 @@ The FPU will follow a variation of Zfinx/Zdinx rules:
 * The FDIV and FSQRT operations will be omitted.
 * Floating point Load/Store will be Omitted.
 * Denormal As Zero.
+* Single Ops will leave high bits in an Undefined state.
 
 FPU Rounding Modes:
 * 000: RNE (Round Nearest Even)
@@ -104,7 +110,7 @@ FPU Rounding Modes:
 * 011: RUP (Round Up)
 
 
-=== Listing ===
+=== Instruction Listing ===
 
 Immed Types:
 * Disp12_I: 12-bit displacement, sign extended, linear bits
@@ -114,6 +120,9 @@ Immed Types:
 ** High field is (11:5), Low Field is (4:0)
 * Disp20_J: 20 bit displacement, sign extended, confetti bits
 ** Field is divided up (Hi to Low): (20), (10:1), (11), (19:12)
+* Imm20_U: 20 bit high immediate, sign extended, linear bits
+** This will encode (31:12) as linear bits.
+** The low bits will be filled with zeroes.
 
 Listing:
 * iiiiiii-iiiii-mmmmm-000-nnnnn-00-000xx  LB	Rn, Rm, Disp12_I
@@ -175,14 +184,19 @@ Listing:
 * iiiiiii-iiiii-mmmmm-111-nnnnn-00-100xx  ANDI		Rn, Rm, Imm12_I
 
 * 0000000-ttttt-mmmmm-000-nnnnn-01-100xx  ADD		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-000-nnnnn-01-100xx  (MUL, Unsupported)
 * 0000000-ttttt-mmmmm-001-nnnnn-01-100xx  SLL		Rn, Rm, Rt
 * 0000000-ttttt-mmmmm-010-nnnnn-01-100xx  SLT		Rn, Rm, Rt
 * 0000000-ttttt-mmmmm-011-nnnnn-01-100xx  SLTU		Rn, Rm, Rt
 * 0000000-ttttt-mmmmm-100-nnnnn-01-100xx  XOR		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-100-nnnnn-01-100xx  (DIV, Unsupported)
 * 0000000-ttttt-mmmmm-101-nnnnn-01-100xx  SRL		Rn, Rm, Rt
 * 0100000-ttttt-mmmmm-101-nnnnn-01-100xx  SRA		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-101-nnnnn-01-100xx  (DUVU, Unsupported)
 * 0000000-ttttt-mmmmm-110-nnnnn-01-100xx  OR		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-110-nnnnn-01-100xx  (REM, Unsupported)
 * 0000000-ttttt-mmmmm-111-nnnnn-01-100xx  AND		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-111-nnnnn-01-100xx  (REMU, Unsupported)
 
 * 0000000-ttttt-mmmmm-rrr-nnnnn-10-100xx  FADD.S	Rm, Rn, Rt
 * 0000001-ttttt-mmmmm-rrr-nnnnn-10-100xx  FADD.D	Rm, Rn, Rt
@@ -190,14 +204,14 @@ Listing:
 * 0000101-ttttt-mmmmm-rrr-nnnnn-10-100xx  FSUB.D	Rm, Rn, Rt
 * 0001000-ttttt-mmmmm-rrr-nnnnn-10-100xx  FMUL.S	Rm, Rn, Rt
 * 0001001-ttttt-mmmmm-rrr-nnnnn-10-100xx  FMUL.D	Rm, Rn, Rt
-* 0001100-ttttt-mmmmm-rrr-nnnnn-10-100xx  FDIV.S	Rm, Rn, Rt		//Unsup
-* 0001101-ttttt-mmmmm-rrr-nnnnn-10-100xx  FDIV.D	Rm, Rn, Rt		//Unsup
+* 0001100-ttttt-mmmmm-rrr-nnnnn-10-100xx  (FDIV.S, Unsupported)
+* 0001101-ttttt-mmmmm-rrr-nnnnn-10-100xx  (FDIV.D, Unsupported)
 
 * 0100000-ttttt-00001-rrr-nnnnn-10-100xx  FCVT.SD	Rm, Rn, Rt
 * 0100001-ttttt-00000-rrr-nnnnn-10-100xx  FCVT.DS	Rm, Rn, Rt
 
-* 0101100-ttttt-mmmmm-rrr-nnnnn-10-100xx  FSQRT.S	Rm, Rn, Rt		//Unsup
-* 0101101-ttttt-mmmmm-rrr-nnnnn-10-100xx  FSQRT.D	Rm, Rn, Rt		//Unsup
+* 0101100-ttttt-mmmmm-rrr-nnnnn-10-100xx  (FSQRT.S, Unsupported)
+* 0101101-ttttt-mmmmm-rrr-nnnnn-10-100xx  (FSQRT.D, Unsupported)
 
 * 1010000-ttttt-mmmmm-000-nnnnn-10-100xx  FLE.S		Rm, Rn, Rt
 * 1010001-ttttt-mmmmm-000-nnnnn-10-100xx  FLE.D		Rm, Rn, Rt
@@ -218,9 +232,9 @@ Listing:
 
 * ddddddd-ddddd-ddddd-ddd-nnnnn-11-100xx  (SYSTEM)
 
-* ddddddd-ddddd-ddddd-ddd-nnnnn-00-101xx  AUIPC		Rn, Disp20
+* ddddddd-ddddd-ddddd-ddd-nnnnn-00-101xx  AUIPC		Rn, Disp20_U
 
-* ddddddd-ddddd-ddddd-ddd-nnnnn-01-101xx  LUI		Rn, Disp20
+* iiiiiii-iiiii-iiiii-iii-nnnnn-01-101xx  LUI		Rn, Imm20_U
 
 * zzzzzzz-ooooo-mmmmm-zzz-nnnnn-10-101xx  (Reserved)
 * zzzzzzz-ooooo-mmmmm-zzz-nnnnn-11-101xx  (Reserved)
@@ -236,14 +250,20 @@ Listing:
 * iiiiiii-iiiii-mmmmm-111-nnnnn-00-110xx  -
 
 * 0000000-ttttt-mmmmm-000-nnnnn-01-110xx  ADDW		Rn, Rm, Rt
+* 0100000-ttttt-mmmmm-000-nnnnn-01-110xx  SUBW		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-000-nnnnn-01-110xx  MULW		Rn, Rm, Rt
 * 0000000-ttttt-mmmmm-001-nnnnn-01-110xx  SLLW		Rn, Rm, Rt
 * 0000000-ttttt-mmmmm-010-nnnnn-01-110xx  -
 * 0000000-ttttt-mmmmm-011-nnnnn-01-110xx  -
 * 0000000-ttttt-mmmmm-100-nnnnn-01-110xx  -
+* 0000001-ttttt-mmmmm-100-nnnnn-01-110xx  (DIVW, Unsupported)
 * 0000000-ttttt-mmmmm-101-nnnnn-01-110xx  SRLW		Rn, Rm, Rt
 * 0100000-ttttt-mmmmm-101-nnnnn-01-110xx  SRAW		Rn, Rm, Rt
+* 0000001-ttttt-mmmmm-101-nnnnn-01-110xx  (DIVUW, Unsupported)
 * 0000000-ttttt-mmmmm-110-nnnnn-01-110xx  -
+* 0000001-ttttt-mmmmm-110-nnnnn-01-110xx  (REMW, Unsupported)
 * 0000000-ttttt-mmmmm-111-nnnnn-01-110xx  -
+* 0000001-ttttt-mmmmm-111-nnnnn-01-110xx  (REMUW, Unsupported)
 
 
 * zzzzzzz-ooooo-mmmmm-zzz-nnnnn-00-111xx  (48b, Unused)
