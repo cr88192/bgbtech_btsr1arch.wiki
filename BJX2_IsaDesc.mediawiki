@@ -70,18 +70,18 @@ WEX: ADC will only update SR.T in Lane 1. If an ADC is in another lane, the stat
 
 * 10nm       ADD		Rm, Rn
 * 58nm       ADD		Rm, DLR, Rn			//Rn=Rm+DLR
-* Cnii       ADD		#imm8s, Rn
+* Cnii       ADD		Imm8s, Rn
 * F0nm_1go0  ADD		Rm, Ro, Rn			//Rn=Rm+Ro
 * F0nm_1e09  ADD		Rm, Rn				//Rn=Rn+Rm
-* F2nm_0gjj  ADD		Rm, #imm9u, Rn		//
-* F2nm_1gjj  ADD		Rm, #imm9n, Rn		//
-* F84n_iiii  ADD		#imm16s, Rn
-* F85n_iiii  ADD		#imm16s, Rk
+* F2nm_0gjj  ADD		Rm, Imm9u, Rn		//
+* F2nm_1gjj  ADD		Rm, Imm9n, Rn		//
+* F84n_iiii  ADD		Imm16s, Rn
+* F85n_iiii  ADD		Imm16s, Rk
 
-* FE-FE F84n_iiii  ADD	#imm64, Rn		//R0 ..R15
-* FE-FE F85n_iiii  ADD	#imm64, Rk		//R16..R31
-* FE-FE F86n_iiii  ADD	#imm64, Rk		//R32..R47
-* FE-FE F87n_iiii  ADD	#imm64, Rk		//R48..R63
+* FE-FE F84n_iiii  ADD	Imm64, Rn		//R0 ..R15
+* FE-FE F85n_iiii  ADD	Imm64, Rk		//R16..R31
+* FE-FE F86n_iiii  ADD	Imm64, Rk		//R32..R47
+* FE-FE F87n_iiii  ADD	Imm64, Rk		//R48..R63
 
 Add the source and destination values and store the result in the destination register.
 
@@ -90,10 +90,10 @@ Add the source and destination values and store the result in the destination re
 
 * F0nm_5goC  ADDS.L	Rm, Ro, Rn
 * F0nm_5GoC  ADDU.L	Rm, Ro, Rn
-* F2gj_3gjj  ADDS.L	Rm, #imm9u, Rn
-* F2nm_3Gjj  ADDU.L	Rm, #imm9u, Rn
-* F2nm_4gjj  ADDS.L	Rm, #imm9n, Rn
-* F2nm_4Gjj  ADDU.L	Rm, #imm9n, Rn
+* F2gj_3gjj  ADDS.L	Rm, Imm9u, Rn
+* F2nm_3Gjj  ADDU.L	Rm, Imm9u, Rn
+* F2nm_4gjj  ADDS.L	Rm, Imm9n, Rn
+* F2nm_4Gjj  ADDU.L	Rm, Imm9n, Rn
 
 Add the source and destination values and store the result in the destination register.
 
@@ -106,7 +106,7 @@ This form sign or zero extends the 32-bit result to 64 bits.
 * 5Anm       AND		Rm, DLR, Rn
 * F0nm_1go5  AND		Rm, Ro, Rn
 * F0nm_1e59  AND		Rm, Rn
-* F2nm_5gjj  AND		Rm, #imm9u, Rn
+* F2nm_5gjj  AND		Rm, Imm9u, Rn
 
 Perform a bitwise AND of the source and destination values and store the result in the destination register.
 
@@ -120,6 +120,8 @@ Perform a bitwise AND of the source and destination values and store the result 
 
 * 32n3       JF		Rn
 * F023_3en0  JF		Rn					//Fix32
+
+* FFw0_0ddd_F0dd_Fddd  BF	(PC, Disp33s)
 
 Branch if False (SR.T is 0).
 The target address is computed and PC is updated to the new address if the condition is met.
@@ -137,8 +139,9 @@ This instruction is only allowed in Lane 1.
 * 32n0       JMP		Rn
 * F020_3en0  JMP		Rn					//Fix32
 
-* FEjj_jjjj_F202_C4jj	BRA		(PC, disp33s)
-* FFjj_jjjj_FAjj_jjjj	JMP		#abs48		//Abs48 Branch
+* FEjj_jjjj_F202_C4jj /	BRA		(PC, disp33s)
+* FFw0_0ddd_F0dd_Cddd	BRA		(PC, Disp33s)
+* FFjj_jjjj_FAjj_jjjj	JMP		Abs48		//Abs48 Branch
 
 Branch to Address.
 For BRA, the target address is computed and PC is updated to the new address.
@@ -170,8 +173,10 @@ The BREAK1/2/3 forms overlap with MOV.B, but will be regarded as invalid special
 * 32n1       JSR		Rn
 * F021_3en0  JSR		Rn					//Fix32
 
-* FEjj_jjjj_F202_CCjj	BSR		(PC, disp33s)
-* FFjj_jjjj_FBjj_jjjj	JSR		#abs48			//Abs48 Call
+* FEjj_jjjj_F202_CCjj /	BSR		(PC, disp33s)
+* FFw0_0ddd_F0dd_Dddd	BSR		(PC, Disp33s)
+
+* FFjj_jjjj_FBjj_jjjj	JSR		Abs48			//Abs48 Call
 
 Branch to subroutine.
 The target address is computed and PC is updated to the new address, with the prior value for PC being stored in LR(47:0).
@@ -194,6 +199,8 @@ This instruction is only allowed in Lane 1.
 
 * 32n2       JT		Rn
 * F022_3en0  JT		Rn					//Fix32
+
+* FFw0_0ddd_F0dd_Eddd  BT	(PC, Disp33s)
 
 Branch if True (SR.T is 1).
 The target address is computed and PC is updated to the new address if the condition is met.
@@ -249,13 +256,14 @@ These instructions are only allowed in Lane 1.
 === CMPEQ ===
 
 * 1Cnm       CMPEQ		Rm, Rn
-* 2Cnj       CMPEQ		#imm4u, Rn
-* 2Dnj       CMPEQ		#imm4n, Rn
-* 6Cnj       CMPEQ		#imm4u, Rk
-* 6Dnj       CMPEQ		#imm4n, Rk
-* F0nm_1gC9  CMPEQ		Rm, Rn
-* F2nC_Cgjj  CMPEQ		#imm9u, Rn
-* F2nD_Cgjj  CMPEQ		#imm9n, Rn
+* 2Cnj       CMPEQ		Imm4u, Rn
+* 2Dnj       CMPEQ		Imm4n, Rn
+* 6Cnj       CMPEQ		Imm4u, Rk
+* 6Dnj       CMPEQ		Imm4n, Rk
+* F0nm_1gC9  CMPEQ		Rm, Rn			//E.i=0, Update SR.T
+* F0nm_1gC9  CMPEQS		Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2nC_Cgjj  CMPEQ		Imm9u, Rn
+* F2nD_Cgjj  CMPEQ		Imm9n, Rn
 
 Compare if source and destination are Equal.
 
@@ -263,79 +271,93 @@ This provides both zero and one extended immediates, allowing a direct immediate
 
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
 === CMPGE ===
 
-* 1Fnm       CMPGE	Rm, Rn
-* 2Fnj       CMPGE	#imm4u, Rn
-* 6Fnj       CMPGE	#imm4u, Rk
-* F0nm_1gEC  CMPGE	Rm, Rn				//Signed Rn GE Rm
-* F2nA_Cgjj  CMPGE	#imm9u, Rn
-* F2nB_Cgjj  CMPGE	#imm9n, Rn
+* 1Fnm       CMPGE		Rm, Rn
+* 2Fnj       CMPGE		Imm4u, Rn
+* 6Fnj       CMPGE		Imm4u, Rk
+* F0nm_1gEC  CMPGE		Rm, Rn			//E.i=0, Signed Rn GE Rm
+* F0nm_1gEC  CMPGES		Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2nA_Cgjj  CMPGE		Imm9u, Rn
+* F2nB_Cgjj  CMPGE		Imm9n, Rn
 
 Compare if Rn is Greater or Equal to the immediate.
 
 Only exists for immediates because this can be easily emulated for the two-register forms via swapping the registers and inverting the branch condition.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
 === CMPGT ===
 
-* 1Enm       CMPGT	Rm, Rn
-* 2Enj       CMPGT	#imm4u, Rn
-* 6Enj       CMPGT	#imm4u, Rk
-* F0nm_1gE9  CMPGT	Rm, Rn
-* F2nE_Cgjj  CMPGT	#imm9u, Rn
-* F2nF_Cgjj  CMPGT	#imm9n, Rn
+* 1Enm       CMPGT		Rm, Rn
+* 2Enj       CMPGT		Imm4u, Rn
+* 6Enj       CMPGT		Imm4u, Rk
+* F0nm_1gE9  CMPGT		Rm, Rn			//E.i=0
+* F0nm_1gE9  CMPGTS		Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2nE_Cgjj  CMPGT		Imm9u, Rn
+* F2nF_Cgjj  CMPGT		Imm9n, Rn
 
 Signed Rn GT Rm.
 
 Compare if destination is greater than the source using a signed comparison.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
 === CMPHI ===
 
-* 1Dnm       CMPHI	Rm, Rn
-* F0nm_1gD9  CMPHI	Rm, Rn
-* F2n8_Cgjj  CMPHI	#imm9u, Rn
-* F2n8_Cgjj  CMPHI	#imm9n, Rn
+* 1Dnm       CMPHI		Rm, Rn
+* F0nm_1gD9  CMPHI		Rm, Rn			//E.i=0
+* F0nm_1gD9  CMPHIS		Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2n8_Cgjj  CMPHI		Imm9u, Rn
+* F2n8_Cgjj  CMPHI		Imm9n, Rn
 
 Unsigned Rn GT Rm.
 
 Compare if destination is greater than the source using an unsigned comparison.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
 === CMPHS ===
 
-* 36nD       CMPHS	DLR, Rn
-* F0nm_1gFC  CMPHS	Rm, Rn				//Unsigned Rn GE Rm
-* F2n6_Cgjj  CMPHS	#imm9u, Rn
-* F2n7_Cgjj  CMPHS	#imm9n, Rn
+* 36nD       CMPHS		DLR, Rn
+* F0nm_1gFC  CMPHS		Rm, Rn			//E.i=0, Unsigned Rn GE Rm
+* F0nm_1gFC  CMPHSS		Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2n6_Cgjj  CMPHS		Imm9u, Rn
+* F2n7_Cgjj  CMPHS		Imm9n, Rn
 
 Unsigned (Rn GE DLR)
 
 Compare if destination is greater than or equal to the source using an unsigned comparison.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
@@ -343,9 +365,10 @@ This instruction is only allowed in Lane 1.
 === CMPQEQ ===
 
 * 5Fnm       CMPQEQ		Rm, Rn
-* F0nm_1GC9  CMPQEQ		Rm, Rn
-* F2nC_CGjj  CMPQEQ		#imm9u, Rn
-* F2nD_CGjj  CMPQEQ		#imm9n, Rn
+* F0nm_1GC9  CMPQEQ		Rm, Rn			//E.i=0
+* F0nm_1GC9  CMPQEQS	Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2nC_CGjj  CMPQEQ		Imm9u, Rn
+* F2nD_CGjj  CMPQEQ		Imm9n, Rn
 
 Compare if source and destination are Equal.
 
@@ -353,23 +376,28 @@ This provides both zero and one extended immediates, allowing a direct immediate
 
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
 === CMPQGE ===
 
-* F0nm_1GEC  CMPQGE		Rm, Rn
-* F2nA_CGjj  CMPQGE		#imm9u, Rn
-* F2nB_CGjj  CMPQGE		#imm9n, Rn
+* F0nm_1GEC  CMPQGE		Rm, Rn			//E.i=0
+* F0nm_1GEC  CMPQGES	Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2nA_CGjj  CMPQGE		Imm9u, Rn
+* F2nB_CGjj  CMPQGE		Imm9n, Rn
 
 Compare if Rn is Greater or Equal to the immediate.
 
 Only exists for immediates because this can be easily emulated for the two-register forms via swapping the registers and inverting the branch condition.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
@@ -377,16 +405,19 @@ This instruction is only allowed in Lane 1.
 === CMPQGT ===
 
 * 5Enm       CMPQGT		Rm, Rn
-* F0nm_1GE9  CMPQGT		Rm, Rn
-* F2nE_Cejj  CMPQGT		#imm9u, Rn
-* F2nF_Cejj  CMPQGT		#imm9n, Rn
+* F0nm_1GE9  CMPQGT		Rm, Rn			//E.i=0
+* F0nm_1GE9  CMPQGTS	Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2nE_Cejj  CMPQGT		Imm9u, Rn
+* F2nF_Cejj  CMPQGT		Imm9n, Rn
 
 Signed Rn GT Rm.
 
 Compare if destination is greater than the source using a signed comparison.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
@@ -394,40 +425,81 @@ This instruction is only allowed in Lane 1.
 === CMPQHI ===
 
 * 5Dnm       CMPQHI		Rm, Rn
-* F0nm_1GD9  CMPQHI		Rm, Rn
-* F2n8_CGjj  CMPQHI		#imm9u, Rn
-* F2n8_CGjj  CMPQHI		#imm9n, Rn
+* F0nm_1GD9  CMPQHI		Rm, Rn			//E.i=0
+* F0nm_1GD9  CMPQHIS	Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2n8_CGjj  CMPQHI		Imm9u, Rn
+* F2n8_CGjj  CMPQHI		Imm9n, Rn
 
 Unsigned Rn GT Rm.
 
 Compare if destination is greater than the source using an unsigned comparison.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
 === CMPQHS ===
 
-* F0nm_1GFC  CMPQHS		Rm, Rn
-* F2n6_CGjj  CMPQHS		#imm9u, Rn
-* F2n7_CGjj  CMPQHS		#imm9n, Rn
+* F0nm_1GFC  CMPQHS		Rm, Rn			//E.i=0
+* F0nm_1GFC  CMPQHSS	Rm, Rn			//E.i=1, Update SR.S (PRED_S)
+* F2n6_CGjj  CMPQHS		Imm9u, Rn
+* F2n7_CGjj  CMPQHS		Imm9n, Rn
 
 Unsigned (Rn GE DLR)
 
 Compare if destination is greater than or equal to the source using an unsigned comparison.
 
 This updates SR.T based on the result of the comparison.
-The contents of SR.S, and SR.PQRO are undefined following this operation.
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
 
 This instruction is only allowed in Lane 1.
 
 
+=== CMPTAxx (TTAG) ===
+
+* F0nm_1gC8  CMPTAEQ	Rm, Rn			//(TTAG) Zx(Rn[59:48]) EQ Rm
+* F0nm_1gD8  CMPTAHI	Rm, Rn			//(TTAG) Zx(Rn[59:48]) HI Rm
+* F0nm_1gE8  CMPTAHS	Rm, Rn			//(TTAG) Zx(Rn[59:48]) HS Rm
+
+Compare the Tag Attribute Bits for the value in Rn against the reference value in Rm.
+
+The Tag Attribute will be compared as-if it had been zero-extended to 32 bits.
+
+
+=== CMPTTEQ (TTAG) ===
+
+* F0nm_1GB9  CMPTTEQ	RmImm6u, Rn		//(TTAG)
+
+Compare the Tag-Bits in the immediate with those in Rn:
+* 0zzzz0: Rn(63:60)==Imm(4:1)
+* 0zzz01: Rn(63:61)==Imm(4:2)
+* 0zz011: Rn(63:62)==Imm(4:3)
+* 0z0111: Rn(63   )==Imm(4  )
+* 1zzzz0: Rn( 3: 0)==Imm(4:1)
+* 1zzz01: Rn( 2: 0)==Imm(4:2)
+* 1zz011: Rn( 1: 0)==Imm(4:3)
+* 1z0111: Rn( 0   )==Imm(4  )
+
+
+=== CONVFXI / CONVFLI (TTAG) ===
+
+* F0nm_1gF8  CONVFXI	Rm, Rn				//Convert Int64 -> Fixint
+* F0nm_1GF8  CONVFLI	Rm, Rn				//Convert Binary64 -> Flonum
+
+The CONVFXI instruction sets the high bits to 01 and copies the low order bits from Rm(61:0).
+The CONVFLI instruction sets the high bits to 10 and copies the low order bits from Rm(63:2).
+
+
 === CPUID ===
 
-* 36jA       CPUID	#imm4
-* F06A_3en0  CPUID	#Imm5
+* 36jA       CPUID	Imm4
+* F06A_3en0  CPUID	Imm5
 
 Load CPUID bits into DLR.
 The immediate gives an index into a table of CPUID bits.
@@ -463,7 +535,14 @@ Index 1:
 * ( 17): GFPX (128-Bit Long-Double Ops)
 * ( 18): FMAC (FPU Multiply-Accumulate)
 * ( 19): ALUX (128-bit ALU Ops)
-* ( 20): X64R (Set if X32..X62 exist)
+* ( 20): XGPR (Set if R32..R63 exist)
+* ( 21): PRED_S (Allow SR.S Predicates)
+* ( 22): FPU Lane 2 (Allow FPU ops in Lane 2)
+* ( 23): Conv FP16 (Packed FP8 and FP16 conversion Ops)
+* ( 24): RISC-V Mode
+* ( 25): TTAG (Type Tag)
+* ( 26): XMOV Addressing
+* ( 27): XMOV Quadrant Add
 
 Index 31:
 * Hardware Random Number
@@ -586,15 +665,45 @@ Doing a proper flush of an address, as such, will involve a process:
   Invalidate the address again (to discard anything just loaded).
 
 
-If INVIC or INVDC is given an address in the MMIO range, additional special behaviors may be triggered. Using these with FFFFFFFF will cause the whole cache to be flushed.
+If INVIC or INVDC is given an address in the MMIO range, additional special behaviors may be triggered. Using these with FFFFFFFF will cause the whole L1 cache to be flushed.
+
+Passing -2 to INVDC will trigger an L2 Flush. Note that getting something written back from L2 will require first flushing it from the L1.
+
 
 The INVTLB instruction will flush the TLB. This would be done as part of changing the active page tables.
+
+
+=== LDACL ===
+
+* 3042       LDACL
+* F002_3040  LDACL
+
+Load DLR into the ACL Cache.
+
+This entry associates a set of access modes with a pair of VUGID keys.
+* (15: 0): TLB VUGID	//VUGID from the TLB (ACLID).
+* (31:16): KRR VUGID	//VUGID from the KRR.
+* (43:32): Access Mode	//Same format as in TLBE.
+* (63:44): Reserved
+
+Note that unlike with normal TLBE VUGID matching, the ACL entries will require an exact match for both the TLBE and KRR VUGIDs. In this case, only the User and Mode flags in the Access Mode will be used.
+
+Modes:
+* 000: Ignore
+* 001: Use 'User' flags if an exact match is found.
+* 010: Reserved
+* ...
+* 111: Reserved
+
+When ACL Checking is used in the TLBE, then the contents of the ACL cache will be matched with the keys in the KRR, and if a match is found, the flags from the matching entry will be used. Failure to find a valid match will result in an ACL Check exception.
 
 
 === LDTLB ===
 
 * 30F0       LDTLB
+* 3052       LDXTLB			//(XMOV)
 * F000_30F0  LDTLB
+* F002_3050  LDXTLB			//(XMOV)
 
 Copy DHR:DLR into the TLB.
 
@@ -602,32 +711,44 @@ This instruction form is intended for use in a TLB Miss handler.
 
 This instruction is invalid outside of an ISR. Its behavior is undefined, but should behave like a BREAK.
 
+LDXTLB will be an XMOV variant of LDTLB.
+The registers R7:R6:R5:R4 will be loaded as a 256-bit Extended TLB (or XTLB).
 
-=== LDEKRR / LDEKEY / LDEENC ===
 
+
+=== LDEKRR / LDEKEY / LDEENC / SVEKRR ===
+
+* F002_30A0  SVEKRR		//Save Encoded Keyring
 * F002_30C0  LDEKRR		//Load Encoded Keyring
 * F002_30D0  LDEKEY		//Load Encoded Key
 * F002_30E0  LDEENC		//Encode Key
 
 Load Encoded Keyring Register, or the Key for decoding the Keyring.
+Support for these instructions will be Optional, dependent on their ability to be implemented securely.
 
 In both LDEKRR and LDEKEY, DHR:DLR will contain the value to be loaded.
 
 The LDEKRR instruction will decode and load a keyring value into KRR.
-This instruction will also check the integrity of the decoded key, raising a fault if the key is invalid.
+This instruction will also check the integrity of the decoded key, raising a fault if the provided key is invalid.
 
 The LDEKEY instruction will load a seed value representing the encryption key into an internal register (which will otherwise be invisible). The key will be a random number to be generated by a sufficiently strong random number generator, with its initial state being undefined.
 
-Loading a key value with the low order bits set to 0 will effectively disable the LDEKRR instruction.
+Loading a key value with the low order bits set to 0 will effectively disable the LDEKRR instruction. The use of LDEKRR will be disabled until LDEKEY is used.
 
 
 The LDEENC will encode a keyring value from DLR and store the result in DHR:DLR. The value may then be loaded via LDEKRR.
 
-Of these, only LDEKRR is to be allowed in user-mode.
+The SVEKRR instruction will encode the current KRR and store it into DHR:DLR.
+
+
+Of these, only LDEKRR and SVEKRR are to be allowed in user-mode. These instructions are to allow controlled transition between keyrings, and to allow saving and restoring keyrings without exposing their contents to the application, or to allow the application to forge its own keyrings.
+
+
 Both LDEKEY and LDEENC will be supervisor only.
 
 These instructions may not be used in a WEX sequence.
 The specific encoding used will be depend on the implementation.
+A key encoded on one machine will not necessarily be valid on a different machine.
 
 Encoded keys should not be placed in memory which is readable from user-mode, as this increases the likelihood of code being able to break the encoding and forge its own keys.
 
@@ -681,26 +802,26 @@ This will use a scale factor of 2.
 === LDIN / LDIZ ===
 
 Targeting R0/DLR:
-* Ajjj       LDIZ	#imm12u, DLR
-* Bjjj       LDIN	#imm12n, DLR
-* FAjj_jjjj	 LDIZ	#imm24u, DLR		//Zero Extend
-* FBjj_jjjj	 LDIN	#imm24n, DLR		//One Extend
+* Ajjj       LDIZ	Imm12u, DLR
+* Bjjj       LDIN	Imm12n, DLR
+* FAjj_jjjj	 LDIZ	Imm24u, DLR		//Zero Extend
+* FBjj_jjjj	 LDIN	Imm24n, DLR		//One Extend
 
 Targeting GPRs:
-* Dnii       LDI		#imm8s, Rn		//Rn=Imm8s
-* F2n0_Chjj  LDIZ		#imm10u, Rn		//(WEX2), Rn=Imm10u
-* F2n0_CHjj  LDIZD		#imm10u, Rn		//(WEX2), Rn=Imm10u (Hi=Undef)
-* F2n1_Chjj  LDIN		#imm10n, Rn		//(WEX2), Rn=Imm10n
-* F2n1_CHjj  LDIND		#imm10n, Rn		//(WEX2), Rn=Imm10n (Hi=Undef)
-* F80n_iiii  LDIZ		#imm16u, Rn
-* F81n_iiii  LDIZ		#imm16u, Rk
-* F82n_iiii  LDIN		#imm16n, Rn
-* F83n_iiii  LDIN		#imm16n, Rk
+* Dnii       LDI		Imm8s, Rn		//Rn=Imm8s
+* F2n0_Chjj  LDIZ		Imm10u, Rn		//(WEX2), Rn=Imm10u
+* F2n0_CHjj  LDIZD		Imm10u, Rn		//(WEX2), Rn=Imm10u (Hi=Undef)
+* F2n1_Chjj  LDIN		Imm10n, Rn		//(WEX2), Rn=Imm10n
+* F2n1_CHjj  LDIND		Imm10n, Rn		//(WEX2), Rn=Imm10n (Hi=Undef)
+* F80n_iiii  LDIZ		Imm16u, Rn
+* F81n_iiii  LDIZ		Imm16u, Rk
+* F82n_iiii  LDIN		Imm16n, Rn
+* F83n_iiii  LDIN		Imm16n, Rk
 
-* FE-FE F80n_iiii  LDI	#imm64, Rn		//R0 ..R15
-* FE-FE F81n_iiii  LDI	#imm64, Rk		//R16..R31
-* FE-FE F82n_iiii  LDI	#imm64, Rk		//R32..R47
-* FE-FE F83n_iiii  LDI	#imm64, Rk		//R48..R63
+* FE-FE F80n_iiii  LDI	Imm64, Rn		//R0 ..R15
+* FE-FE F81n_iiii  LDI	Imm64, Rk		//R16..R31
+* FE-FE F82n_iiii  LDI	Imm64, Rk		//R32..R47
+* FE-FE F83n_iiii  LDI	Imm64, Rk		//R48..R63
 
 Load an 8, 12, or 24 bit value into DLR.
 Load an 8, 10, 16, or 32 bit value into a GPR.
@@ -712,8 +833,8 @@ LDIN will extend the value with ones up to the size of the register.
 
 === LDISH ===
 
-* 26jj       LDISH	#imm8u, DLR
-* F2n2_Chjj  LDISH	#imm8u, Rn
+* 26jj       LDISH	Imm8u, DLR
+* F2n2_Chjj  LDISH	Imm8u, Rn
 
 Load Immediate with Shift.
 
@@ -724,8 +845,8 @@ The 32-bit encoding is mostly intended for use with WEX2. The high 2 bits of the
 
 === LDIHI{Q} ===
 
-* F2n3_Chjj  LDIHI	#imm10u, Rn
-* F2n3_CHjj  LDIHIQ	#imm10u, Rn
+* F2n3_Chjj  LDIHI	Imm10u, Rn
+* F2n3_CHjj  LDIHIQ	Imm10u, Rn
 
 Load High Immediate.
 
@@ -738,8 +859,8 @@ If used with a Jumbo Prefix, LDIHI will load a 32 bit immediate into (47:16) and
 
 === LDISH16 ===
 
-* F86n_iiii  LDISH16	#imm16u, Rn
-* F87n_iiii  LDISH16	#imm16u, Rk
+* F86n_iiii  LDISH16	Imm16u, Rn
+* F87n_iiii  LDISH16	Imm16u, Rk
 
 Load Immediate with Shift.
 
@@ -748,10 +869,10 @@ The value in DLR is shifted left 16 bits, and the low bits are set according to 
 
 === LDIROz{Q} (Possible) ===
 
-* F2n4_Chjj  LDIROZ		#imm10u, Rn
-* F2n4_CHjj  LDIROZQ	#imm10u, Rn
-* F2n5_Chjj  LDIRON		#imm10n, Rn
-* F2n5_CHjj  LDIRONQ	#imm10n, Rn
+* F2n4_Chjj  LDIROZ		Imm10u, Rn
+* F2n4_CHjj  LDIROZQ	Imm10u, Rn
+* F2n5_Chjj  LDIRON		Imm10n, Rn
+* F2n5_CHjj  LDIRONQ	Imm10n, Rn
 
 Load Rotated Immediate.
 
@@ -807,6 +928,17 @@ The MOVD instruction is now an alias for the EXTU.L instruction.
 
 Load or store a Byte to/from memory.
 The byte is sign extended to the size of the register.
+
+
+=== MOV.C ===
+
+* F0nm_4go3  MOV.C		Cn, (Rm, Ro)
+* F0nm_4goB  MOV.C		(Rm, Ro), Cn
+* F1nm_5gdd  MOV.C		Cn, (Rm, disp9u)
+* F1nm_7gdd  MOV.C		(Rm, disp9u), Cn
+
+Load or store a Control Register to/from memory.
+The behavior of this operation will be similar to a MOV.Q, just applying to control registers.
 
 
 === MOV.L ===
@@ -925,8 +1057,8 @@ The results of trying to load or store using a misaligned address are undefined.
 * 5Anm       MULS	Rm, DLR, Rn
 * F0nm_1go2  MULS	Rm, Ro, Rn
 * F0nm_1go3  MULU	Rm, Ro, Rn
-* F2nm_2gjj  MULS	Rm, #imm9u, Rn
-* F2nm_2Gjj  MULU	Rm, #imm9u, Rn
+* F2nm_2gjj  MULS	Rm, Imm9u, Rn
+* F2nm_2Gjj  MULU	Rm, Imm9u, Rn
 
 Performs a narrow multiply (32 bit).
 Only the low 32 bits are used from the input registers, and the resulting value is 32-bit sign or zero extended.
@@ -939,9 +1071,9 @@ This operation only exists in Lane 1.
 * F0nm_5go2  DMULS.L	Rm, Ro, Rn			//(MULL) Sx 32b Mul (32*32->64)
 * F0nm_5go3  DMULU.L	Rm, Ro, Rn			//(MULL) Zx 32b Mul (32*32->64)
 * F0nm_5goE  MULS.W		Rm, Ro, Rn			//(MULW) Sx 16b Mul (16*16->32)
-* F0nm_5GoE  MULS.W		Rm, #imm5u, Rn		//(MULW) Sx 16b Mul (16*16->32)
+* F0nm_5GoE  MULS.W		Rm, Imm5u, Rn		//(MULW) Sx 16b Mul (16*16->32)
 * F0nm_5goF  MULU.W		Rm, Ro, Rn			//(MULW) Zx 16b Mul (16*16->32)
-* F0nm_5GoF  MULU.W		Rm, #imm5u, Rn		//(MULW) Zx 16b Mul (16*16->32)
+* F0nm_5GoF  MULU.W		Rm, Imm5u, Rn		//(MULW) Zx 16b Mul (16*16->32)
 
 These produce widening multiplies of a given input size.
 The values in Rm and Ro are multiplied, and the result is stored in Rn.
@@ -1020,7 +1152,7 @@ This operation is only valid in Lane 1.
 * 5Bnm       OR	Rm, DLR, Rn
 * F0nm_1go6  OR	Rm, Ro, Rn
 * F0nm_1e69  OR	Rm, Rn
-* F2nm_6gjj  OR	Rm, #imm9u, Rn
+* F2nm_6gjj  OR	Rm, Imm9u, Rn
 
 Perform a bitwise OR of the source and destination, storing the result in the destination.
 
@@ -1190,7 +1322,7 @@ Note that this feature is optional and intended for debugging, as such:
 
 * F0nm_1g6C  SHAD	Rm, Rn
 * F0nm_5go4  SHAD	Rm, Ro, Rn
-* F2nm_8pjj  SHAD	Rm, #imm9, Rn
+* F2nm_8pjj  SHAD	Rm, Imm9, Rn
 
 Barrel Shift, Arithmetic.
 Operates on a 32-bit value.
@@ -1205,7 +1337,7 @@ For SHAD, the shift will be 32-bit modular.
 
 * F0nm_1G6C  SHADQ		Rm, Rn
 * F0nm_5Go4  SHADQ		Rm, Ro, Rn
-* F2nm_8Pjj  SHADQ		Rm, #imm9, Rn
+* F2nm_8Pjj  SHADQ		Rm, Imm9, Rn
 
 Barrel Shift, Arithmetic.
 Operates on a 64-bit value.
@@ -1229,7 +1361,7 @@ The Shift Value will behave as if it were a sign-extended byte. Positive values 
 
 * F0nm_1g7C  SHLD	Rm, Rn
 * F0nm_5go5  SHLD	Rm, Ro, Rn
-* F2nm_9pjj  SHLD	Rm, #imm9u, Rn
+* F2nm_9pjj  SHLD	Rm, Imm9u, Rn
 
 Barrel Shift, Logical.
 Operates on a 32-bit value.
@@ -1244,7 +1376,7 @@ For SHLD, the shift will be 32-bit modular.
 
 * F0nm_1G7C  SHLDQ		Rm, Rn
 * F0nm_5Go5  SHLDQ		Rm, Ro, Rn
-* F2nm_9Pjj  SHLDQ		Rm, #imm9u, Rn
+* F2nm_9Pjj  SHLDQ		Rm, Imm9u, Rn
 
 Barrel Shift, Logical.
 Operates on a 64-bit value.
@@ -1352,10 +1484,27 @@ Causes the processor to sleep until the next interrupt.
 May generate an fault if used in a context where this would halt the processor indefinitely.
 
 
+=== SNIPExx ===
+
+* F0nm_1gB8  SNIPEDC	Rm, Rn		//Calculate L1 D$ Snipe Address
+* F0nm_1GB8  SNIPEIC	Rm, Rn		//Calculate L1 I$ Snipe Address
+
+For the address given in Rm, calculate a "sniper" address within the ZERO or RTS pages. These instructions assume either physical memory mapping, or that these pages are identity mapped.
+
+Accessing the address returned by these SNIPEDC will evict whatever was in the cache-line pointed to by Rm from the L1 D-Cache.
+
+Calling to the address returned by SNIPEIC will evict whatever was in this location in the L1 I-Cache.
+
+These operations will only work for direct-mapped caches.
+
+
+The SNIPExx instructions will generate a NULL result if SNIPExx is not valid (such as due to using an associative cache). In this case, an INVDC or INVIC cache-flush process will be required instead.
+
+
 === SRTTWID (?) ===
 
-* 36nB       SRTTWID	#Imm4
-* F06B_3en0  SRTTWID	#Imm5
+* 36nB       SRTTWID	Imm4
+* F06B_3en0  SRTTWID	Imm5
 
 Twiddle SR.T status bits, using SR.U0 .. SR.U7 as a predicate stack.
 
@@ -1426,9 +1575,31 @@ Subtract the source from the destination, storing the result in the destination 
 This variant sign or zero extends the 32 bit result to 64 bits.
 
 
+=== SXENTR / SXEXIT / SVENTR ===
+
+* 3082       SXENTR		//Enter Superuser Mode
+* 3092       SUENTR		//Enter User Mode
+* 30B2       SVENTR		//Enter Supervisor Mode
+* F002_3080  SXENTR		//Enter Superuser Mode
+* F002_3090  SUENTR		//Enter User Mode
+* F002_30B0  SVENTR		//Enter Supervisor Mode
+
+Local Mode transitions.
+* The SXENTR instruction transitions to Superuser Mode.
+** Valid from User Mode or Supervisor Mode.
+* The SUENTR instruction transitions to User Mode (Not from SX or SV).
+** Valid from Superuser Mode or Supervisor Mode.
+* The SVENTR instruction transitions to Supervisor Mode.
+** Valid from Superuser Mode.
+
+These instructions are only valid within Secure-Execute Pages or from Supervisor mode.
+
+These instructions will be specific to certain modes.
+
+
 === TRAP ===
 
-* 36j3       TRAP	#imm4u
+* 36j3       TRAP	Imm4u
 * 36n8       TRAP	Rn
 * F068_3en0  TRAP	Rn
 
@@ -1453,8 +1624,8 @@ Within a multi-core setup, bits (11:8) may be used to route the interrupt to a d
 
 * 14nm       TST	Rm, Rn
 * F0nm_1g49  TST	Rm, Rn				//SR.T=!(Rm&Rn)
-* F2n4_Cgjj  TST	#imm9u, Rn			//SR.T=!(Rm&Rn)
-* F2n5_Cgjj  TST	#imm9n, Rn			//SR.T=!(Rm&Rn)
+* F2n4_Cgjj  TST	Imm9u, Rn			//SR.T=!(Rm&Rn)
+* F2n5_Cgjj  TST	Imm9n, Rn			//SR.T=!(Rm&Rn)
 
 SR.T=!(Rm AND Rn)
 
@@ -1464,13 +1635,18 @@ A zero result will cause SR.T to be set, and a nonzero result will cause SR.T to
 
 This operation will only test the low 32 bits.
 
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
+
 
 === TSTQ ===
 
 * 54nm       TSTQ	Rm, Rn
-* F0nm_1G49  TSTQ	Rm, Rn				//SR.T=!(Rm&Rn)
-* F2n4_CGjj  TSTQ	#imm9u, Rn			//SR.T=!(Rm&Rn)
-* F2n5_CGjj  TSTQ	#imm9n, Rn			//SR.T=!(Rm&Rn)
+* F0nm_1G49  TSTQ	Rm, Rn				//SR.T=!(Rm&Rn), E.i=0
+* F0nm_1G49  TSTQS	Rm, Rn				//SR.S=!(Rm&Rn), E.i=1
+* F2n4_CGjj  TSTQ	Imm9u, Rn			//SR.T=!(Rm&Rn)
+* F2n5_CGjj  TSTQ	Imm9n, Rn			//SR.T=!(Rm&Rn)
 
 SR.T=!(Rm AND Rn)
 
@@ -1480,11 +1656,15 @@ A zero result will cause SR.T to be set, and a nonzero result will cause SR.T to
 
 This operation will test all 64 bits.
 
+For the 2R form, if E.i is Set, SR.S is updated and SR.T is unchanged.
+For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
+The values of the other bits are unchanged by this operation.
+
 
 === WEXMD (WEX) ===
 
-* 36n9  WEXMD	#imm4 //( 0..15)
-* 3En9  WEXMD	#imm4 //(16..31)
+* 36n9  WEXMD	Imm4 //( 0..15)
+* 3En9  WEXMD	Imm4 //(16..31)
 
 Sets the Active WEX Profile.
 This instruction is No-Op if the core does not support WEX.
@@ -1494,13 +1674,41 @@ This instruction will enable or disable WEX based on whether or not the given pr
 If WEX is disabled, any WEX sequences encountered will be treated as if they were scalar instructions.
 
 
+=== XMOV.x (XMOV, Possible) ===
+
+* F0nm_4Go0  XMOV.B		Rn, (Xm, Disp5)		//(XMOV)
+* F0nm_4go1  XMOV.X		Xn, (Xm, Disp5)		//(XMOV)
+* F0nm_4Go1  XMOV.W		Rn, (Xm, Disp5)		//(XMOV)
+* F0nm_4Go2  XMOV.L		Rn, (Xm, Disp5)		//(XMOV)
+* F0nm_4Go3  XMOV.Q		Rn, (Xm, Disp5)		//(XMOV)
+* F0nm_4Go4  XMOV.B		Rn, (Xm, Ro)		//(XMOV)
+* F0nm_4go5  XMOV.X		Xn, (Xm, Ro)		//(XMOV)
+* F0nm_4Go5  XMOV.W		Rn, (Xm, Ro)		//(XMOV)
+* F0nm_4Go6  XMOV.L		Rn, (Xm, Ro)		//(XMOV)
+* F0nm_4Go7  XMOV.Q		Rn, (Xm, Ro)		//(XMOV)
+* F0nm_4Go8  XMOV.B		(Xm, Disp5), Rn		//(XMOV)
+* F0nm_4go9  XMOV.X		(Xm, Disp5), Xn		//(XMOV)
+* F0nm_4Go9  XMOV.W		(Xm, Disp5), Rn		//(XMOV)
+* F0nm_4GoA  XMOV.L		(Xm, Disp5), Rn		//(XMOV)
+* F0nm_4GoB  XMOV.Q		(Xm, Disp5), Rn		//(XMOV)
+* F0nm_4GoC  XMOV.B		(Xm, Ro), Rn		//(XMOV)
+* F0nm_4goD  XMOV.X		(Xm, Ro), Xn		//(XMOV)
+* F0nm_4GoD  XMOV.W		(Xm, Ro), Rn		//(XMOV)
+* F0nm_4GoE  XMOV.L		(Xm, Ro), Rn		//(XMOV)
+* F0nm_4GoF  XMOV.Q		(Xm, Ro), Rn		//(XMOV)
+
+These are XMOV Load/Store Ops.
+
+If XMOV is supported, it will allow expanding the logical address space up to 112 bits with a 64-bit sign-extended displacement.
+
+
 === XOR ===
 
 * 17nm       XOR		Rm, Rn
 * 5Cnm       XOR		Rm, DLR, Rn
 * F0nm_1go7  XOR		Rm, Ro, Rn				//Rn=Rm XOR Ro, Q=0
 * F0nm_1e79  XOR		Rm, Rn
-* F2nm_7gjj  XOR		Rm, #imm9u, Rn		//
+* F2nm_7gjj  XOR		Rm, Imm9u, Rn		//
 
 Perform a bitwise XOR of the source and destination registers, storing the result in the destination.
 
@@ -1594,6 +1802,84 @@ PCSELT.L will select elements between Rm or Ro based on the value of SR.S and SR
 PCSELT.W will select each Word element from Rm or Rn depending on the corresponding P/Q/R/O bits in SR. If set, the word from Rm will be selected, otherwise the value from Ro will be used.
 
 
+=== PDOTT.x (GSVF, Possible) ===
+
+*** F0ni_1g9A  PDOTT.H		Imm5u, Rn	//(GSVF? Predict Dot Predicate)
+*** F0ni_1G9A  PDOTT.F		Imm5u, Rn	//(GSVF? Predict Dot Predicate)
+
+Make a prediction about a Dot Vector.
+These predictions will be fairly loose in terms of accuracy requirements.
+In particular, the operation need not actually perform a floating point horizontal add, but may instead use lookup tables or similar to infer whether or not the predicate is likely to be true.
+
+For inexact cases, this operation will be biased in favor of a false positive than a false negative.
+
+The Imm5u value will encode the requested predicate (Half):
+* 0: (Rx+Ry+Rz+Rw) >= 0
+* 1: (Rx+Ry+Rz+Rw) <= 0
+* 2: (Rx+Ry+Rz+Rw) >= 1
+* 3: (Rx+Ry+Rz+Rw) <= 1
+
+The Imm5u value will encode the requested predicate (Single):
+* 0: (Rx+Ry) >= 0
+* 1: (Rx+Ry) <= 0
+* 2: (Rx+Ry) >= 1
+* 3: (Rx+Ry) <= 1
+
+
+=== PLDCH / PSTCH (GSVF) ===
+
+* F0nm_1gCE  PLDCH		Rm, Rn		//(GSVF) Packed Half to Single (2x)
+* F0nm_1GCE  PLDCHH		Rm, Rn		//(GSVF) Packed Half to Single (Hi)
+* F0nm_1gDE  PLDCEHL	Rm, Rn		//(GSVF) Packed Ext-Half to Single (Lo)
+* F0nm_1GDE  PLDCEHH	Rm, Rn		//(GSVF) Packed Ext-Half to Single (Hi)
+* F0nm_1gEE  PSTCH		Rm, Rn		//(GSVF) Packed Single to Half (2x)
+
+Convert between Packed Half and Packed Single.
+
+These operations will convert between Packed Half and the Packed Single format.
+
+The Unpacking conversion will pad the low-order bits with zeroes.
+The Packing conversion will truncate the low order bits.
+
+The PLDCH instruction will unpack two Half Precision values from the low order
+bits of the source register into two single-precision values in the destination.
+
+The PLDCHH instruction will instead pull the two values from the high order bits of the source register.
+
+The PLDCEHL and PLDCEHH will support a 3x Extended-Half format.
+* The first 3 elements will be treated as Half Float numbers.
+* The last element will consist of "Extension Bits" for the other elements.
+* When each element is unpacked, its fraction will be extended by 5 bits.
+** (52:48): Extension for First Element
+** (57:53): Extension for Second Element
+** (62:58): Extension for Third Element
+* PLDCEHH: Will decode the Third Element.
+** The Fourth element will be decoded as Zero.
+
+
+=== PLDCM8x / PSTCM8x (GSVF) ===
+
+* F0nm_1g8E  PLDCM8SH	Rm, Rn		//(GSVF) RGB32SF Unpack to RGB64F
+* F0nm_1G8E  PLDCM8UH	Rm, Rn		//(GSVF) RGB32UF Unpack to RGB64F
+* F0nm_1gAE  PSTCM8SH	Rm, Rn		//(GSVF) RGB32SF Pack from RGB64F
+* F0nm_1GAE  PSTCM8UH	Rm, Rn		//(GSVF) RGB32UF Pack from RGB64F
+
+These perform Packed Format Conversions for 8-bit microfloats.
+
+These operations will convert between signed and unsigned 8-bit microfloats and the Packed Binary16 format.
+
+The Unpacking conversion will pad the low-order bits with zeroes.
+The Packing conversion will truncate the low order bits.
+
+Formats here:
+* RGB32SF: 4x FP8S (S.E4.F3), 32 bits
+* RGB32UF: 4x FP8U (E4.F4), 32 bits
+* RGB64F: 4x Binary16 (Packed Half), 64 bits
+
+The FP8S and FP8U formats will consist a microfloat with a bias of 7.
+* Includes Zero, does not include Inf or NaN.
+
+
 === PMUL.F 3R (GSVF) ===
 
 * F0nm_2go7  PMUL.F		Rm, Ro, Rn			//(GSVF) Packed FMUL (2x Float)
@@ -1650,8 +1936,8 @@ PSELT will select the Word from Rm if the corresponding bit is Set, selecting th
 
 === PSHUF.x ===
 
-* F2nm_8qjj  PSHUF.B	Rm, #imm8, Rn
-* F2nm_8Qjj  PSHUF.W	Rm, #imm8, Rn
+* F2nm_8qjj  PSHUF.B	Rm, Imm8, Rn
+* F2nm_8Qjj  PSHUF.W	Rm, Imm8, Rn
 
 Packed Shuffle of Byte or Word elements.
 
@@ -1663,7 +1949,7 @@ Each element will be given as a 2-bit value, with 00 mapping to the low-order bi
 
 === PSHUFX.L ===
 
-*  PSHUFX.L	Rm, #imm8, Rn
+*  PSHUFX.L	Rm, Imm8, Rn
 
 This instruction is synthetic.
 Packed Shuffle of DWord element, operating on a logical 128-bit register.
@@ -1679,11 +1965,13 @@ Packed Shuffle of DWord element, operating on a logical 128-bit register.
 Checks if the elements in Rm match those in Ro, storing the index of the first match into Rn.
 
 SR.T is updated based on whether or not any match was found.
+SR.T will be set if the condition is true, and cleared if false.
 
 PSCHEQ will update Rn and SR.T based on the first matching element.
 PSCHNE will update Rn and SR.T based on the first non-matching element.
 
 Elements may be either Packed Word or Packed Byte.
+Elements will be numbered starting from the low-order bits.
 
 
 
@@ -1740,6 +2028,82 @@ Swap or Copy elements within a register.
 SWAP.x will exchange a the low element with another element, whereas SWCP.x will copy the low element into another element.
 
 Other than the first element, the others will be labeled as Low, Middle, and High. Low will correspond to the lower-order bits of the register, and High will correspond with the higher order bits.
+
+
+=== BLKUAB (UAB) ===
+
+* F0nm_6goC  BLKUAB1	Rm, Ro, Rn
+* F0nm_6GoC  BLKUAB2	Rm, Ro, Rn
+
+Extract an audio sample from a block.
+
+These blocks will come in two formats, UAB1 and UAB2.
+The UAB1 format will store 16 samples in 32 bits.
+The UAB2 format will store 16 samples in 64 bits.
+
+The block is given in Rm, with a sample index in Ro.
+
+The result is unpacked to 16-bit linear PCM and stored in Rn.
+
+For UAB1, the output will be encoded as:
+* (15: 0): Sample Value
+* (31:16): Sample Value (Repeat)
+
+For UAB2, the output will be encoded as:
+* (15: 0): Sample Value (Left)
+* (31:16): Sample Value (Right)
+
+
+UAB1:
+* ( 5: 0): Line Start (S.E3.F2)
+* (11: 6): Line End   (S.E3.F2)
+* (15:12): Line Sigma (  E3.F1)
+* (31:16): Sample Selector Bits
+
+UAB2:
+* ( 7: 0): Line Start (S.E3.F4)
+* (15: 8): Line End   (S.E3.F4)
+* (23:16): Line Sigma (Z.E3.F4)
+* (31:24): Left/Right Bias (Zero for Mono)
+* (63:32): Sample Selector Bits
+
+The block will represent a line segment given as a start and end endpoint.
+To decode a sample, linearly interpolate between the start and end value via the sample index.
+
+The Sigma will represent a distance above or below this line segment, which will be either added to or subtracted from the interpolated value (based on 
+the selector bits) to get the result.
+
+The line sigma will always be positive for a UAB2 block. The use of a negative Sigma will be reserved, and may be used to escape to another block format.
+
+The Left/Right bias will represent a constant bias which will be added to the left channel and subtracted from the right channel.
+
+
+Selector bits are organized with the first sample in the low order bits, and the last sample in the high bits.
+
+For each selector, 1 Bit:
+* 0: V=Pred-Sigma
+* 1: V=Pred+Sigma
+
+For each selector, 2 Bits:
+* 00: Small Negative (-0.333 * Sigma)
+* 01: Large Negative (-1.000 * Sigma)
+* 10: Small Positive (+0.333 * Sigma)
+* 11: Large Positive (+1.000 * Sigma)
+
+Endpoints are encoded as a microfloat value which expands into a 12-bit integer format (PCM):
+0: 00000000xxxx
+1: 00000001xxxx
+2: 0000001xxxx0
+3: 000001xxxx00
+4: 00001xxxx000
+5: 0001xxxx0000
+6: 001xxxx00000
+7: 01xxxx000000
+
+Negative values will invert the value of the decoded sample.
+
+Interpolation and other calculations will be performed in terms of PCM values.
+An encoder should ensure that decoded values will not go out of range.
 
 
 === BLKUTX1 (RGB) ===
@@ -1839,17 +2203,30 @@ The nominal format of the BJX2 FPU is 64-bit Double.
 
 
 There will be a second level of FPU instructions under the name GFPX:
-* Adds Binary128
-** At an implementation defined precision.
+* Adds LongDouble / Binary128
+** LongDouble will nominally be defined as truncated Binary128.
+** Most FPU ops are ignore the low-order bits.
+** Operations which ignore the low-order bits are to zero them in results.
 * Rounding is tightened to 0.51 ULP for base ops.
 
 Another Extension, GFP_MAC, will add FMAC:
 * Adds FMAC
 
 
-For now, the "baseline" Binary128 support will define:
+For now, the "baseline" Binary128 support will define (Old):
 * 72-bit mantissa (for the portion treated as significant).
+* Though, 80-bit mantissa will be considered nominal.
 * Full 15 bit exponent range.
+
+Will define the GFPX instructions as using LongDouble (New):
+* Basic representation is the same as Binary128.
+** The mantissa will nominally be 80 bits.
+** The actual number of mantissa bits will be implementation dependent.
+* Nominally, the low bits for normal FPU operations will be ignored.
+* The 32-bits of the result are to be set to zero.
+* Some GFPX operations may use the full width mantissa.
+** An implementation may, optionally, implement full Binary128.
+** FADD, FSUB, and FMUL should use the same number of bits.
 
 
 === FABS (GFP) ===
@@ -1861,14 +2238,29 @@ Get the absolute value of the double precision value in Rm and store the result 
 
 === FADD (GFP) ===
 
-* 60nm       FADD		Rm, Rn
-* F0nm_5go8  FADD		Rm, Ro, Rn
-* F0nm_5Go8  FADDX		Xm, Xo, Xn		//(GFPX)
+* 60nm                 FADD		Rm, Rn
+* F0nm_5go8            FADD		Rm, Ro, Rn
+* F0nm_5Go8            FADDX	Xm, Xo, Xn		//(GFPX)
+* F0nm_6goD            FADDG	Rm, Ro, Rn
+* FFw0_00ii_F0nm_5go8  FADD		Rm, Ro, Rn, Imm8
+* FFw0_00ii_F0nm_5Go8  FADDX	Xm, Xo, Xn, Imm8
 
 Add the double precision value in Ro to the value from Rm and store the resulting value in Rn.
 
-FADDX will operate instead on a Binary128 value.
+FADDX will operate instead on a LongDouble value.
 This may be partial precision, with the range of mantissa bits supported being implementation defined. If supported, the minimum will be 52 bits.
+
+
+In the Op64 case, the Imm8 may encode a rounding mode:
+* 00: Round to Nearest
+* 01: Truncate / Round towards zero.
+* 02: Round toward +Inf
+* 03: Round toward -Inf
+* 04: Round, ULP+2, Inexact Status
+
+In rounding mode 4, the ULP will be moved upwards by 2 bits.
+The low 2 bits of inputs and results will be treated as an inexact status.
+If these bits hold 0, the result is exact, otherwise the result is inexact. This state will be sticky.
 
 
 === FCMPEQ (GFP) ===
@@ -1895,8 +2287,8 @@ If either value is NaN, the resulting state of SR.T is undefined.
 
 === FCONV (GFPX) ===
 
-* F2nm_8qjj  PCONV		Rm, #imm8, Rn		//E.i=1, Packed Convert
-* F2nm_8Qjj  PCONVX		Rm, #imm8, Rn		//E.i=1, Packed Convert
+* F2nm_8qjj  PCONV		Rm, Imm8, Rn		//E.i=1, Packed Convert
+* F2nm_8Qjj  PCONVX		Rm, Imm8, Rn		//E.i=1, Packed Convert
 
 Packed convert vectors.
 The E.q parameter selects between the use of 64 and 128 bit vectors.
@@ -1957,34 +2349,47 @@ When converting a narrower floating point type to a wider one:
 ** Mantissa bits still copied directly.
 
 
-=== FLDCH Imm (GFP) ===
+=== FLDCx Imm (GFP) ===
 
-* F88n_iiii  FLDCH		#imm16u, Rn
-* F89n_iiii  FLDCH		#imm16u, Rk
+* F88n_iiii  FLDCH		Imm16u, Rn
+* F89n_iiii  FLDCH		Imm16u, Rk
 
-Load a half-float immediate and convert to Double.
+* FFw0_iiii_F88n_iiii  FLDCF	Imm32u, Rn		//(Op64)
+* FFw0_iiii_F89n_iiii  FLDCF	Imm32u, Rk		//(Op64)
+
+Load a floating point immediate and convert to Double.
 Conversion will be the same as that for the register instruction.
 
 
 === FMAC (GFPX) ===
 
-* F0nm_5goB  FMAC		Rm, Ro, Rn			//(GFPX) FMAC, Rn+=Rm*Ro
-* F0nm_5GoB  FMACX		Xm, Xo, Xn			//(GFPX) FMAC, Binary128
+* F0nm_5goB            FMAC		Rm, Ro, Rn			//(GFPX) FMAC, Rn+=Rm*Ro
+* F0nm_5GoB            FMACX	Xm, Xo, Xn			//(GFPX) FMAC, LongDbl
+* FFw0_00pp_F0nm_5goB  FMAC		Rm, Ro, Rp, Rn		//(GFPX) FMAC, Rn=Rm*Ro+Rp
+* FFw0_00pp_F0nm_5GoB  FMACX	Xm, Xo, Rp, Xn		//(GFPX) FMAC, LongDbl
 
 Multiply the double precision value in Ro with the value from Rm and add this to the value in Rn, storing the result in Rn.
 
-FMACX will operate instead on a Binary128 value (partial precision).
+The four register form will add against the value from Rp, storing the result in Rn.
+
+FMACX will operate instead on a LongDouble value (partial precision).
 
 
 === FMUL (GFP) ===
 
-* 62nm       FMUL		Rm, Rn			//(GFP) FMUL
-* F0nm_5goA  FMUL		Rm, Ro, Rn		//(GFP) FMUL
-* F0nm_5GoA  FMULX		Xm, Xo, Xn		//(GFPX) FMUL
+* 62nm                 FMUL		Rm, Rn			//(GFP) FMUL
+* F0nm_5goA            FMUL		Rm, Ro, Rn		//(GFP) FMUL
+* F0nm_5GoA            FMULX	Xm, Xo, Xn		//(GFPX) FMUL
+* F0nm_6goF            FMULG	Rm, Ro, Rn		//(GFP) FMUL
+* FFw0_00ii_F0nm_5goA  FMUL		Rm, Ro, Rn, Imm8
+* FFw0_00ii_F0nm_5GoA  FMULX	Xm, Xo, Xn, Imm8
 
 Multiply the double precision value in Ro with the value from Rm and store the resulting value in Rn.
 
-FMULX will operate instead on a Binary128 value.
+FMULX will operate instead on a LongDouble value.
+
+The basic forms of FMUL will be fixed at Round-Nearest.
+The FMULG form will use a dynamic rounding mode.
 
 
 === FNEG (GFP) ===
@@ -2018,13 +2423,16 @@ Conversion to integer will truncate towards zero. Its output will be a 64-bit in
 
 === FSUB (GFP) ===
 
-* 61nm       FSUB		Rm, Rn			//(GFP) FSUB
-* F0nm_5go9  FSUB		Rm, Ro, Rn		//(GFP) FSUB
-* F0nm_5Go9  FSUBX		Rm, Ro, Rn		//(GFPX) FSUB
+* 61nm                 FSUB		Rm, Rn			//(GFP) FSUB
+* F0nm_5go9            FSUB		Rm, Ro, Rn		//(GFP) FSUB
+* F0nm_5Go9            FSUBX	Rm, Ro, Rn		//(GFPX) FSUB
+* F0nm_6goE            FSUBG	Rm, Ro, Rn		//(GFPX) FSUB
+* FFw0_00ii_F0nm_5go9  FSUB		Rm, Ro, Rn, Imm8
+* FFw0_00ii_F0nm_5Go9  FSUBX	Xm, Xo, Xn, Imm8
 
 Subtract the double precision value in Ro from the value from Rm and store the resulting value in Rn.
 
-FSUBX will operate instead on a Binary128 value.
+FSUBX will operate instead on a LongDouble value.
 
 
 == Jumbo Instructions (Optional / Experimental) ==
@@ -2037,11 +2445,11 @@ Moved to core ISA Spec.
 Jumbo Load is an "instruction" which loads a 64-bit constant all at once.
 
 Basic Encoding:
-* FEjj_jjjj-F2n0_Cgjj            LDIZ		#imm32u, Rn
-* FEjj_jjjj-F2n1_Cgjj            LDIN		#imm32n, Rn
-* FEzz_zzzz-FEyy_yyyy-F80n_xxxx  JLDI		#imm64, Rn
-* FEjj_jjjj-F2n3_Cgjj            LDIHI.L	#imm32u, Rn		//Rn=Imm32u<<16
-* FEjj_jjjj-F2n3_CGjj            LDIHI.Q	#imm32u, Rn		//Rn=Imm32u<<32
+* FEjj_jjjj-F2n0_Cgjj            LDIZ		Imm32u, Rn
+* FEjj_jjjj-F2n1_Cgjj            LDIN		Imm32n, Rn
+* FEzz_zzzz-FEyy_yyyy-F80n_xxxx  JLDI		Imm64, Rn
+* FEjj_jjjj-F2n3_Cgjj            LDIHI.L	Imm32u, Rn		//Rn=Imm32u<<16
+* FEjj_jjjj-F2n3_CGjj            LDIHI.Q	Imm32u, Rn		//Rn=Imm32u<<32
 
 The immediate fields for JLDI will be interpreted as a 64-bit value:
 * zzzz_zzyy_yyyy_xxxx
