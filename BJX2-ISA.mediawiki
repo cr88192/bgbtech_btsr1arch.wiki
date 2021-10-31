@@ -107,6 +107,8 @@ Registers (Baseline):
 * C0..C31, 64-bit.
 ** Control Registers.
 ** Not all of these necessarily exist.
+* C32..C63, 64-bit, XGPR+XMOV.
+** XMOV Control Registers
 * S0..S31, 64-bit.
 ** Reserved.
 
@@ -141,9 +143,8 @@ Control Registers:
 * C11 / EXSR: Exception Status Register.
 * C12 / STTB: System TTB.
 * C13 / KRR: MMU Keyring Register.
-* C14 / IMM (U,R/O): ? Undefined Value (Internal)
-* C15 / ZZR (U,R/O): ? Always returns Zero (Internal)
-* / C16 .. C31: Reserved
+* C14: Reserved
+* C15 / R15U: R15-Unmapped (RVX)
 * C16 / PC2: Program Counter (SMT)
 * C17 / LR2: Link Register (SMT)
 * C18 / SR2: Status Register (SMT)
@@ -154,8 +155,33 @@ Control Registers:
 * C23 / TBR2: Thread Base Register (SMT)
 * C24: Reserved
 * C25: Reserved
-* ..
+* C26: Reserved
+* C27: Reserved
+* C28: Reserved
+* C29 / KRR2: MMU Keyring Register (SMT).
+* C30: Reserved
 * C31: Reserved
+
+Control Registers (XMOV, Possible):
+* C32: Reserved
+* C33: Reserved
+* C34 / PCH: Program Counter (High Bits)
+* C35 / VBR_HI: Vector Base Register (High Bits)
+* C36 / SPC_HI: Saved PC (High Bits)
+* C37: Reserved
+* C38 / GBH: Global Base Register (High Bits)
+* C39: Reserved
+* C40: Reserved
+* C41: Reserved
+* C42: Reserved
+* C43: Reserved
+* C44: Reserved
+* C45: Reserved
+* C46: Reserved
+* C47: Reserved
+* C48: Reserved
+* ...
+* C63: Reserved
 
 Access to SPRs will depend on Mode:
 * C0: All Modes
@@ -173,8 +199,12 @@ Access to SPRs will depend on Mode:
 * C11: Supervisor Only
 * C12: Supervisor Only
 * C13: Supervisor Only
-* C14: All Modes (Read Only, Undefined)
-* C15: All Modes (Read Only, Zero)
+* C14: Supervisor Only
+* C15: Supervisor Only
+* C16: Supervisor Only
+* ...
+* C31: Supervisor Only
+
 
 SR Bits:
 * 0: T, Used as a True/False status, or Carry for ADC/SBB.
@@ -190,12 +220,15 @@ SR Bits:
 * 8..15: U0..U7, Context Dependent
 ** May be used as a Predicate Stack.
 * 16..23: Reserved
-* 26: WX2, WEX Secondary
+* 24: XMOV Copy / Add (0 = Copy, 1 = Add, Possible)
+* 25: XMOV User Enable (0 = Supervisor Only, 1 = User/Supervisor)
+* 26: WX2, WEX Secondary (RISC-V Enable)
 * 27: WXE, WEX Enable
 * 28: BL, Block Interrupts
 ** SMT1 (SR2 Specific)
-* 29: RB, Encodes the ISR register bank.
+* 29: RB, Encodes the ISR Status (MD=1).
 ** SMT2 (SR2 Specific)
+** Enables Superuser Mode (MD=0).
 ** Set when interrupt occurs.
 ** Cleared when interrupt returns.
 * 30: MD, User/Supervisor.
@@ -211,6 +244,7 @@ For application-level code, misaligned access to memory is required to be suppor
 The JQ bit will effect the size of the address space:
 * JQ=0, Use a 32-bit address space.
 ** AGU will produce 32-bit zero-extended output.
+** (XMOV) Will behave as if high-order bits of the base are zero.
 * JQ=1, Use a 48-bit address space.
 ** AGU will produce 48-bit zero extended output.
 ** An implementation may produce 64-bit output.
@@ -225,6 +259,19 @@ The Link Register (LR) will have the layout:
 * (51:50), Saved SR(27:26), WXE, WX2
 * (48:48), Saved SR( 1: 0), S and T
 * (47: 0), Saved PC Address
+
+The Global Base Register (GBR) will have the layout:
+* (63:48), FPU Status/Control (FPSCR)
+* (47: 0), GBR Address
+
+FPSCR Will be defined as:
+* (15: 8), Status Bits
+** (11): Sticky, Invalid Operation
+** (10): Sticky, Overflow
+** ( 9): Sticky, Underflow
+** ( 8): Sticky, Inexact
+* (7:4), Control Bits
+* (3:0), Rounding Mode
 
 
 === Special Restrictions ===
@@ -282,6 +329,10 @@ EXSR Codes:
 ** 0x8009: Misaligned Read
 ** 0x800A: Misaligned Write
 ** 0x800B: Misaligned Execute ((PC&1)!=0)
+** 0x800C: SMT_Fault (Invalid Operation in SMT Mode)
+** 0x800D: Load Keyring Fault (LDEKRR Failed)
+** 0x800E: Invalid Opcode
+** 0x800F: Bounds Fault
 * Interrupts:
 ** 0xC000: General Interrupt
 ** 0xC001: Interval Timer
@@ -391,7 +442,8 @@ In 48-bit Mode (MMU), the address space will be extended (bits 32..47):
 * 0000..7FFF: Userland (MMU).
 * 8000..BFFF: System (MMU).
 * C000..CFFF: System (No MMU; 44-bit physical address).
-* D000..EFFF: Reserved.
+* D000..DFFF: System (No MMU; 44-bit physical address; Volatile).
+* E000..EFFF: Reserved.
 * F000..FFFF: Expanded Processor/Chipset/MMIO (44-bit MMIO Address).
 ** FFFF_Fzzz_zzzz will identity map to Fzzz_zzzz (28-bit MMIO Address).
 
@@ -411,17 +463,43 @@ During a TLB Miss Exception, the ISR is to fetch the relevant data from the Page
 
 The TLB will be loaded via the LDTLB instruction, which will load the 128 bit entry from the DHR:DLR pair.
 
-TLB Entry:
-* (127:112) = VUGID
+TLB Entry (TLBE):
+* (127:112) = VUGID / ACLID
 * (111: 76) = Virtual Address Page
 * ( 75: 64) = KR Access
-* ( 63: 48) = Available
+* ( 63: 48) = ASID
 * ( 47: 12) = Physical Address Page
 * ( 11:  0) = Page Control bits
 
+XTLB Entry / LDXTLB (Drop):
+* (255:240) = VUGID / ACLID
+* (239:140) = Virtual Address Page
+* (139:128) = KR Access
+* (127:112) = ASID
+* (111: 12) = Physical Address Page
+* ( 11:  0) = Page Control bits
+
+X2TLB Entry (High):
+* (127:112) = Reserved
+* (111: 64) = Virtual Address Page (High 48 Bits)
+* ( 63: 16) = Physical Address Page (High 48 Bits)
+* ( 11:  0) = Page Control bits
+
+X2TLB Entry (Low):
+* Same as Base TLB Entry
+
+X2TLB (Possible):
+* Two TLB Entries are used in a pair (Hi and Lo).
+* LDTLB first sends Hi; then Lo.
+
+
 VUGID:
-* (15:10) = VGID
-* ( 9: 0) = VUID
+* (15:10) = VGID / VUID(Swap)
+* ( 9: 0) = VUID / VGID(Swap)
+
+ASID:
+* (15:10) = AGID (0=Shared, Global)
+* ( 9: 0) = APID (0=Shared, Group)
 
 KR Access:
 * (11): Other X
@@ -440,25 +518,22 @@ KR Access:
 If Keyring Check is Enabled, VUGID Mode will have several modes:
 * 000: Access Check Always Fails (Access Fault)
 * 001: Perform VUGID Check, Access Check is Pass or Fail (Access Fault).
-* 010: Always Generate ACL Check Exception
-* 011: Perform VUGID Check, Generate ACL Check on Fail.
+* 010: Always Generate ACL Check Exception (on ACL Miss)
+* 011: Perform VUGID Check, Generate ACL Check if no keys match (ACL Miss).
 * 100: Reserved
-* 101: Reserved
+* 101: Same as in 001, But swap the UID and GID fields.
 * 110: Reserved
-* 111: Reserved
+* 111: Same as in 011, But swap the UID and GID fields.
 
 If Keyring Check is Disabled, VUGID access checks are ignored (Always Pass).
 * Only the normal page access checks are used.
 
-Note that Keyring checks are placed after normal page access checks, so with Keyring access enabled, both the Normal and Keyring checks are required to allow access to the page.
-
-
 
 Page Control:
-* (11): PR.U3 (User 3)
-* (10): PR.U2 (User 2)
-* ( 9): PR.U1 (User 1)
-* ( 8): PR.U0 (User 0)
+* (11): PR.U3 (User 3, OS / Virtual Memory)
+* (10): PR.U2 (User 2, OS / Virtual Memory)
+* ( 9): PR.U1 (User 1, OS / Virtual Memory)
+* ( 8): PR.U0 (User 0, OS / Virtual Memory)
 * ( 9): PR.S1 (Size 1)
 * ( 8): PR.S0 (Size 0)
 * ( 7): PR.NU (Not User Accessible)
@@ -469,30 +544,44 @@ Page Control:
 ** Page may not be written to.
 * ( 4): PR.NR (Read Disable)
 ** Page may not be read from.
-* ( 3): Page Is Non-Cachable
-** Set to indicate accesses to page will bypass cache.
+* ( 3): PR.NC, Page Is Volatile / Non-Cachable
+** Set to indicate accesses to this page are volatile (Data).
+** Contents in this page should not be retained in the L1 cache.
+** Indicates Secure-Execute if NW is also Set and NX is Clear.
 * ( 2): PR.D, (Dirty)
 ** Set if page has been modified.
-* ( 1): PR.SH, Page Is Shared
-* ( 0): PR.V, Page Is Valid
+* ( 1): PR.V1, Page Is Valid (Mode)
+* ( 0): PR.V0, Page Is Valid (Mode)
 
-Size 0/1 (Base=4K):
+Valid 1/0:
+* 00: Not Valid
+* 01: Valid (Normal Page), Low Range (X2TLB)
+* 10: High-Range (X2TLB), Addr(95:48)
+* 11: Reserved
+
+Size 1/0 (Base=4K):
 * 00:  4K Page (Single Page)
 * 01: 2MB Page (512 Pages)
 * 10: 64K Page (16 Pages)
 * 11: -
 
-Size 0/1 (Base=64K):
+Size 1/0 (Base=64K):
 * 00: 64K Page (1 Page)
 * 01: 512M Page (8192 Pages)
 * 10: 64K Page (1 Page)
 * 11: -
 
-Size 0/1 (Base=16K):
+Size 1/0 (Base=16K):
 * 00: 16K Page (1 Page)
 * 01: 32M Page (2048 Pages)
 * 10: 64K Page (4 Pages)
 * 11: -
+
+If NC is Set and NU is Clear:
+* If NX is Clear, This page has Secure-Execute privledge.
+** Secure-Execute may also require NW to be Set.
+* If NR or NW are Set, these are ignored in Supervisor Mode.
+** The NC flag is Ignored if NX is Set.
 
 
 Keyring checks are enabled via the Keyring Register (KRR):
@@ -507,8 +596,26 @@ The keyring values are compared against the VUGID value in the TLB:
 * Otherwise: Check using Other RWX bits.
 
 If any of the four keys will allow the requested access, access will pass.
-* Otherwise, if ACL Check is set, generate an ACL Check Exception.
-* Otherwise, generate an Access Fault Exception.
+* Otherwise, if ACL Check is set, generate an ACL Check Exception on ACL Miss.
+* Otherwise, the access will generate an Access Fault Exception.
+
+Note that Keyring checks are placed after normal page access checks, so with Keyring access enabled, both the Normal and Keyring checks are required to pass in order to allow access to the page.
+
+Note that if the normal modes, there will be 64 Groups of 1024 Users, but these may be flipped per-page to effectively allow 1024 Groups of 64 Users. 
+
+Note that if both fields are equal, the result will be equivalent regardless of the flip.
+
+The KRR Keys may also be checked against an ACL Cache, with entries of the form:
+* (63:44): Reserved / MBZ
+* (43:32): KR Access Mode
+* (31:16): KRR VUGID / PID
+* (15: 0): TLB VUGID / ACLID
+
+The entries in the ACL Cache will be matched against those in the KRR if an ACL Check mode is used. If a matching entry is found, it will be used, otherwise an ACL Check exception will be generated if the TLBE doesn't match.
+
+The ACL Check handler may then upload an ACL Entry via LDACL which may either grant or deny access to the page ACLID in question.
+
+Note that ACL Entries will require an exact match for both IDs, which will be interpreted as a single 16-bit value.
 
 
 MMCR Bits:
@@ -555,6 +662,8 @@ TTB Bits:
 * (1:0): Will give the main page-table type (32/64 bit PTE).
 * (3:2): Will give the type of STTB table.
 * (7:4): Will give the nominal page size.
+* (47:12): Physical Page Address
+* (63:48): Process ASID (0 if ASID is unused)
 
 Nominal page size:
 * 0000: Use 4K pages (32/64-bit PTE)
@@ -749,48 +858,104 @@ Several additional control registers will be defined as partial duplicates of th
 
 Note that both threads are to operate within the same virtual address space.
 
+Note that an SMT_Fault exception may be Raised in SMT Mode:
+* If an attempt is made to access R32..R63
+* If an attempt is made to encode a bundle longer than 3.
+* If an attempt is made to encode an interleaved bundle.
+
 
 Note also that a core may allow WEX3W in SMT mode but 5W or 6W with SMT Disabled or Suspended. In this case the maximum number of pipeline lanes will be effectively doubled when SMT is Disabled or Suspended.
 
-For bundles wider than 3, the lanes will be interleved by default:
+For bundles wider than 3, the lanes will be interleaved by default:
 * OP2A | OP1A
 * OP3A | OP2A | OP1A
 * OP2B | OP2A | OP1B | OP1A
 * OP3A | OP2B | OP2A | OP1B | OP1A
 * OP3B | OP3A | OP2B | OP2A | OP1B | OP1A
 
-However, interleved modes may be used for narrower bundles:
+However, interleaved modes may be used for narrower bundles:
 * OP1B | OP1A
 * OP2A | OP1B | OP1A
 
 If Lane 2 would otherwise contain an operation which is not allowed in Lane 2 in 3W mode (such as an F1 block instruction), or if Lane 3 contains a Jumbo Prefix and Lane 2 contains a non-Jumbo instruction (Most F0 block instructions).
 
-Interleved decoding will be invalid if Lane 2 contains a Jumbo Prefix. Similarly, bundles longer than 3 will be invalid with a Jumbo prefix in Lane 2.
+Interleaved decoding will be invalid if Lane 2 contains a Jumbo Prefix. Similarly, bundles longer than 3 will be invalid with a Jumbo prefix in Lane 2.
 
 
-This interleving may effect the operation of Jumbo Prefixes.
+This interleaving may effect the operation of Jumbo Prefixes.
 * J2B | J2A | OP1B | OP1A
 
 For narrow bundles:
-*      F4 | Fz: Non Interleve
-*      F5 | Fz: Interleve (Invalid In 3W)
-*      F6 | Fz: Non Interleve
+*      F4 | Fz: Non Interleave
+*      F5 | Fz: Interleave (Invalid In 3W)
+*      F6 | Fz: Non Interleave
 *      F7 | F0: Reserved
-*      FC | F0: Non Interleve
+*      FC | F0: Non Interleave
 *      FD | F0: Reserved
-*      FE | Fz: Non Interleve
-*      FF | Fz: Non Interleve
-* FE | FE | Fz: Non Interleve (Jumbo96)
-* Fz | FE | Fz: Non Interleve
-* Fz | FF | Fz: Non Interleve
-* FE | F4 | F0: Interleve (Invalid In 3W)
-* FE | F4 | F1: Interleve (Invalid In 3W)
-* FE | F4 | F2: Interleve (Invalid In 3W)
+*      FE | Fz: Non Interleave
+*      FF | Fz: Non Interleave
+* FE | FE | Fz: Non Interleave (Jumbo96)
+* Fz | FE | Fz: Non Interleave
+* Fz | FF | Fz: Non Interleave
+* FE | F4 | F0: Interleave (Invalid In 3W)
+* FE | F4 | F1: Interleave (Invalid In 3W)
+* FE | F4 | F2: Interleave (Invalid In 3W)
 * FE | F5 | F0: Invalid (Encoding Violation)
-* FE | F6 | F0: Non Interleve
-* FE | F5 | F1: Interleve (Invalid In 3W, Jumbo combines with Lane 1)
+* FE | F6 | F0: Non Interleave
+* FE | F5 | F1: Interleave (Invalid In 3W, Jumbo combines with Lane 1)
 * FE | F6 | F1: Undefined (Ambiguous)
 * FF | Fz | Fz: Undefined (Invalid in 5W/6W)
+
+Note that interleaving the jumbo prefixes violates the equivalence between sequential and parallel execution. By extension, profiles which allow the use interleaved jumbo encodings will drop the requirement for sequential equivalence.
+
+
+=== XMOV (Possible) ===
+
+Possible Extension, Extended Address Space
+* Will extend the address space to 96 or 112 bits.
+* Addresses in the extended space will be encoded as pairs.
+* Note that only the low 48 bits are necessarily linear.
+** The high 48 may represent a sparse and non-linear space.
+** Operations like LEA will only be defined relative to the low 48 bits.
+
+The Low Register (Even) will encode the low 48 bits of the address.
+* This is part is equivalent between XMOV and Non-XMOV Addressing.
+* Some encodings will explicitly extend to the full address width.
+** Use of PC, GBR, or TBR as a base register.
+
+The High Register (Odd) will encode the high order bits of the address.
+* This high part will be referred to as a Quadrant (or Quad).
+
+The control registers which contain addresses will be similarly expanded, however the high-order part may only be accessible via MOVX or XGPR encodings.
+* PC, GBR, VBR, ... will be expanded.
+* The high halves may also be mapped to C32..C63.
+
+Modifying a Control Register with a 64-bit instruction will only modify the low-order bits, with the high order bits being kept as-is.
+
+Accessing memory using a Non-XMOV encoding with a GPR as a base register will copy the high order bits of the address from GBH. In effect, GBH will serve as a data quadrant.
+
+For Branches, PCH (PC Hi) will serve as a code quadrant.
+* Normal branches will only be within a single quadrant.
+* Wide branch operations may be used to branch into a different quadrant.
+* VBR_HI, SPC_HI
+
+
+There will be several addressing sub-modes:
+* XMOV Disabled, Only 32 or 48 bit addressing will be available.
+* Quadrant Copy
+** All bits from the Quadrant will be copied over directly.
+** This mode will only have the 32 or 48-bit base address.
+* Quadrant Add (Possible):
+** In 32-bit Mode, Functionally equivalent to Quadrant Copy.
+** In 48-bit Mode, Adds bits (59:47) from the base to (15:0) from the quadrant.
+** This in effect allows an expanded pseudo linear addressing mode for data access.
+** This is done if the high bits of the base are 1111.
+** Bit 47 of the generated address is set to 0.
+
+There will also be a flag to select between User/Supervisor and Supervisor Only.
+* In U/S Mode, Userland code is allowed to use XMOV ops.
+* In SVO Mode, Only supervisor mode may use XMOV ops.
+
 
 === Predicated Instructions ===
 
@@ -1023,21 +1188,21 @@ Instruction Space
 
 ** 30z1  -
 
-** 3002  -
+** 3002  ZZOP						//Internal Op, UB
 ** 3012  RTSU						//PC=LR, Hint
 ** 3022  SYSCALL					//Throw(DLR)
 ** 3032  -
-** 3042  -
-** 3052  -
+** 3042  LDACL
+** 3052  LDXTLB						//(XMOV) Load entry into TLB
 ** 3062  -
 ** 3072  -
-** 3082  -
-** 3092  -
-** 30A2  -
-** 30B2  -
-** 30C2  -
-** 30D2  -
-** 30E2  -
+** 3082  SXENTR		//Enter Superuser Mode
+** 3092  SUENTR		//Enter User Mode
+** 30A2  SVEKRR		//Save Encoded Keyring
+** 30B2  SVENTR		//Enter Supervisor Mode (From Superuser Mode)
+** 30C2  LDEKRR		//Load Encoded Keyring
+** 30D2  LDEKEY		//Load Encoded Key
+** 30E2  LDEENC		//Encode Key
 ** 30F2  INVTLB		//Flush the TLB
 
 ** 30z3  -
@@ -1324,8 +1489,14 @@ F0zz Instruction Block:
 ** F0nm_1Go7  XORX		Xm, Xo, Xn			//(ALUX) Xn=Xm^Xo
 
 ** F0nm_1ez8
+*** F0nm_1gB8 SNIPEDC	Rm, Rn				//Calculate L1 D$ Snipe Address
+*** F0nm_1GB8 SNIPEIC	Rm, Rn				//Calculate L1 I$ Snipe Address
+
+*** F0nm_1gC8 CMPTAEQ	Rm, Rn				//(TTAG) Zx(Rn[59:48]) EQ Rm
 *** F0nm_1GC8 CMPXEQ	Rm, Rn				//(ALUX) Rn==Rm
+*** F0nm_1gD8 CMPTAHI	Rm, Rn				//(TTAG) Zx(Rn[59:48]) GT Rm
 *** F0nm_1GD8 CMPXHI	Rm, Rn				//(ALUX) Unsigned Rn GT Rm
+*** F0nm_1gE8 CMPTAHS	Rm, Rn				//(TTAG) Zx(Rn[59:48]) GE Rm
 *** F0nm_1GE8 CMPXGT	Rm, Rn				//(ALUX) Signed Rn GT Rm
 *** F0nm_1gF8 CONVFXI	Rm, Rn				//Convert Int64 -> Fixint
 *** F0nm_1GF8 CONVFLI	Rm, Rn				//Convert Binary64 -> Flonum
@@ -1350,6 +1521,7 @@ F0zz Instruction Block:
 *** F0nm_1gA9 MOV		Rm, Cn				//Cn=Rm
 *** F0nm_1GA9 SETTRAP	Rn, (Rm)			//(Opt/Dbg) Set Trap Mode
 *** F0nm_1gB9 MOV		Cm, Rn				//Rn=Cm
+*** F0nm_1GB9 CMPTTEQ	RmImm6u, Rn			//(TTAG) Compare Type-Tag
 *** F0nm_1eC9 CMP{Q}EQ	Rm, Rn				//Rn==Rm
 *** F0nm_1eD9 CMP{Q}HI	Rm, Rn				//Unsigned Rn GT Rm
 *** F0nm_1eE9 CMP{Q}GT	Rm, Rn				//Signed Rn GT Rm
@@ -1366,17 +1538,16 @@ F0zz Instruction Block:
 *** F0nm_1g3A /
 *** F0nm_1G3A /
 *** F0nm_1g4A -
-*** F0nm_1g5A / PADD.H		Rm, Rn				//(GSVF) Packed ADD Half
-*** F0nm_1G5A / PADD.F		Rm, Rn				//(GSVF) Packed ADD Float
-*** F0nm_1g6A / PSUB.H		Rm, Rn				//(GSVF) Packed SUB Half
-*** F0nm_1G6A / PSUB.F		Rm, Rn				//(GSVF) Packed SUB Float
-*** F0nm_1g7A / PMUL.H		Rm, Rn				//(GSVF) Packed MUL Half
-*** F0nm_1G7A / PMUL.F		Rm, Rn				//(GSVF) Packed MUL Float
-*** F0nm_1g8A / MOVHD		Rm, Rn				//(GSV) Move High DWord
-*** F0nm_1G8A / MOVLD		Rm, Rn				//(GSV) Move Low DWord
-*** F0nm_1g9A -
-*** F0nm_1G9A -
-
+*** F0nm_1g5A / PADD.H		Rm, Rn			//(GSVF) Packed ADD Half
+*** F0nm_1G5A / PADD.F		Rm, Rn			//(GSVF) Packed ADD Float
+*** F0nm_1g6A / PSUB.H		Rm, Rn			//(GSVF) Packed SUB Half
+*** F0nm_1G6A / PSUB.F		Rm, Rn			//(GSVF) Packed SUB Float
+*** F0nm_1g7A / PMUL.H		Rm, Rn			//(GSVF) Packed MUL Half
+*** F0nm_1G7A / PMUL.F		Rm, Rn			//(GSVF) Packed MUL Float
+*** F0nm_1g8A / MOVHD		Rm, Rn			//(GSV) Move High DWord
+*** F0nm_1G8A / MOVLD		Rm, Rn			//(GSV) Move Low DWord
+*** F0ni_1g9A  PDOTT.H		Imm5u, Rn		//(GSVF? Predict Dot Predicate)
+*** F0ni_1G9A  PDOTT.F		Imm5u, Rn		//(GSVF? Predict Dot Predicate)
 *** F0nm_1gAA  PCMPEQ.H		Rm, Rn			//Packed Compare Half, Equal
 *** F0nm_1GAA  PCMPEQ.F		Rm, Rn			//Packed Compare Single, Equal
 *** F0nm_1gBA  PCMPGT.H		Rm, Rn			//Packed Compare Half, Greater
@@ -1410,8 +1581,9 @@ F0zz Instruction Block:
 *** F0nm_1G9C  EXTU.W	Rm, Rn				//Q=1, I=0
 
 *** F0nm_1gAC  MOV		Rm, Sn				//Sn=Rm
-*** F0nm_1GAC /? SWAP.L	(Rm), Rn			//Exchange Rn with memory at (Rm)
+*** F0nm_1GAC  MOVX		Xm, XCn				//(XMOV) XCn=Xm
 *** F0nm_1gBC  MOV		Sm, Rn				//Rn=Sm
+*** F0nm_1GBC  MOVX		XCm, Xn				//(XMOV) Xn=XCm
 *** F0nm_1GBC /? SWAP.Q	(Rm), Rn			//Exchange Rn with memory at (Rm)
 
 *** F0nm_1eCC / CLNZ{Q}	Rm, Rn				//(CLZ) Count Leading Ones
@@ -1467,8 +1639,8 @@ F0zz Instruction Block:
 *** F0nm_1GBE  -
 *** F0nm_1gCE  PLDCH		Rm, Rn		//(GSVF) Packed Half to Single (2x)
 *** F0nm_1GCE  PLDCHH		Rm, Rn		//(GSVF) Packed Half to Single (Hi)
-*** F0nm_1gDE -
-*** F0nm_1GDE -
+*** F0nm_1gDE  PLDCEHL		Rm, Rn		//(GSVF) Packed Ext-Half to Single (Lo)
+*** F0nm_1GDE  PLDCEHH		Rm, Rn		//(GSVF) Packed Ext-Half to Single (Hi)
 *** F0nm_1gEE  PSTCH		Rm, Rn		//(GSVF) Packed Single to Half (2x)
 *** F0nm_1GEE -
 *** F0nm_1gFE -
@@ -1536,6 +1708,12 @@ F0zz Instruction Block:
 
 *** F002_3010  RTSU
 
+*** F002_3040  LDACL
+
+*** F002_3080  SXENTR	//Enter Superuser Mode
+*** F002_3090  SUENTR	//Enter User Mode
+*** F002_30A0  SVEKRR	//Save Encoded Keyring
+*** F002_30B0  SVENTR	//Enter Supervisor Mode (From Superuser Mode)
 *** F002_30C0  LDEKRR	//Load Encoded Keyring
 *** F002_30D0  LDEKEY	//Load Encoded Key
 *** F002_30E0  LDEENC	//Encode Key
@@ -1557,10 +1735,12 @@ F0zz Instruction Block:
 *** F01C_3en0  INVIC	Rn
 *** F01D_3en0  INVDC	Rn
 
-*** F020_3en0  JMP		Rn
-*** F021_3en0  JSR		Rn
-*** F022_3en0  JT		Rn
-*** F023_3en0  JF		Rn
+*** F020_3gn0  JMP		Rn
+*** F020_3Gn0  JMPX		Rn			//(XMOV) JMP
+*** F021_3gn0  JSR		Rn
+*** F021_3Gn0  JSRX		Rn			//(XMOV) JSR
+*** F022_3gn0  JT		Rn
+*** F023_3gn0  JF		Rn
 
 *** F028_3en0  BRA.B	(PC, Rn)	//(Op24) BRA, Byte Scale
 *** F029_3en0  BSR.B	(PC, Rn)	//(Op24) BSR, Byte Scale
@@ -1606,23 +1786,40 @@ F0zz Instruction Block:
 ** ...
 ** F0nm_3ezF  (2R Block)
 
-* F0nm_4eoz (Follows same pattern as F0nm_0zz0)
-** F0nm_4eo0 ? MOV.X	Xn, (Rm, Disp5)		//(MOVX2) Store Pair
-** F0nm_4eo1  -
-** F0nm_4eo2  -
-** F0nm_4eo3  -
-** F0nm_4eo4  MOV.X		Xn, (Rm, Ro)		//(MOVX2) Store Pair
-** F0nm_4eo5  -
-** F0nm_4eo6  -
-** F0nm_4eo7  -
-** F0nm_4eo8 ? MOV.X	(Rm, Disp5), Xn		//(MOVX2) Load Pair
-** F0nm_4eo9  -
-** F0nm_4eoA  -
-** F0nm_4eoB  -
-** F0nm_4eoC  MOV.X		(Rm, Ro), Xn		//(MOVX2) Load Pair
-** F0nm_4eoD  -
-** F0nm_4eoE  -
-** F0nm_4eoF  -
+* F0nm_4eoz (Follows a similar pattern as F0nm_0zz0)
+** F0nm_4go0  MOV.X		Xn, (Rm, Disp5)		//(MOVX2) Store Pair
+** F0nm_4Go0  -
+** F0nm_4go1  -
+** F0nm_4Go1  -
+** F0nm_4go2  -
+** F0nm_4Go2  -
+** F0nm_4go3  -
+** F0nm_4Go3  -
+** F0nm_4go4  MOV.X		Xn, (Rm, Ro)		//(MOVX2) Store Pair
+** F0nm_4Go4  MOV.C		Cn, (Rm, Ro)		//(MOVC)
+** F0nm_4go5  -
+** F0nm_4Go5  -
+** F0nm_4go6  FMOV.S	Rn, (Rm, Ro)
+** F0nm_4Go6  -
+** F0nm_4go7  FMOV.H	Rn, (Rm, Ro)
+** F0nm_4Go7  -
+
+** F0nm_4go8  MOV.X		(Rm, Disp5), Xn		//(MOVX2) Load Pair
+** F0nm_4Go8  -
+** F0nm_4go9  -
+** F0nm_4Go9  -
+** F0nm_4goA  -
+** F0nm_4GoA  -
+** F0nm_4goB  -
+** F0nm_4GoB  -
+** F0nm_4goC  MOV.X		(Rm, Ro), Xn		//(MOVX2) Load Pair
+** F0nm_4GoC  MOV.C		(Rm, Ro), Cn		//(MOVC)
+** F0nm_4goD  -
+** F0nm_4GoD  -
+** F0nm_4goE  FMOV.S	(Rm, Ro), Rn
+** F0nm_4GoE  -
+** F0nm_4goF  FMOV.H	(Rm, Ro), Rn
+** F0nm_4GoF  -
 
 * F0zz_5zzz
 ** F0nm_5go0  CSELT		Rm, Ro, Rn			//Rn=SR.T?Rm:Ro
@@ -1680,9 +1877,9 @@ F0zz Instruction Block:
 ** F0nm_6goC ? BLKUAB1	Rm, Ro, Rn			//(UAB) Extract Sample
 ** F0nm_6GoC ? BLKUAB2	Rm, Ro, Rn			//(UAB) Extract Sample
 
-** F0nm_6eoD  -
-** F0nm_6eoE  -
-** F0nm_6eoF  -
+** F0nm_6goD  FADDG		Rm, Ro, Rn			//(GFP) FADD (Dynamic Rounding)
+** F0nm_6goE  FSUBG		Rm, Ro, Rn			//(GFP) FSUB (Dynamic Rounding)
+** F0nm_6goF  FMULG		Rm, Ro, Rn			//(GFP) FMUL (Dynamic Rounding)
 
 
 * F0zz_7zzz
@@ -1690,7 +1887,41 @@ F0zz Instruction Block:
 *** ...
 *** F0nm_7ezF  (2R Block)
 
-* F0zz_8zzz
+* F0zz_8zzz (XMOV Block)
+** F0nm_8gd0  XMOV.B	Rn, (Xm, Disp5)		//
+** F0nm_8Gd0  -
+** F0nm_8gd1  XMOV.W	Rn, (Xm, Disp5)		//
+** F0nm_8Gd1  -
+** F0nm_8gd2  XMOV.L	Rn, (Xm, Disp5)		//
+** F0nm_8Gd2  -
+** F0nm_8gd3  XMOV.Q	Rn, (Xm, Disp5)		//
+** F0nm_8Gd3  XMOV.X	Xn, (Xm, Disp5)		//
+** F0nm_8go4  XMOV.B	Rn, (Xm, Ro)		//
+** F0nm_8Go4  -
+** F0nm_8go5  XMOV.W	Rn, (Xm, Ro)		//
+** F0nm_8Go5  -
+** F0nm_8go6  XMOV.L	Rn, (Xm, Ro)		//
+** F0nm_8Go6  -
+** F0nm_8go7  XMOV.Q	Rn, (Xm, Ro)		//
+** F0nm_8Go7  XMOV.X	Xn, (Xm, Ro)		//
+** F0nm_8gd8  XMOV.B	(Xm, Disp5), Rn		//
+** F0nm_8Gd8  XMOVU.B	(Xm, Disp5), Rn		//
+** F0nm_8gd9  XMOV.W	(Xm, Disp5), Rn		//
+** F0nm_8Gd9  XMOVU.W	(Xm, Disp5), Rn		//
+** F0nm_8gdA  XMOV.L	(Xm, Disp5), Rn		//
+** F0nm_8GdA  XMOVU.L	(Xm, Disp5), Rn		//
+** F0nm_8gdB  XMOV.Q	(Xm, Disp5), Rn		//
+** F0nm_8GdB  XMOV.X	(Xm, Disp5), Xn		//
+** F0nm_8goC  XMOV.B	(Xm, Ro), Rn		//
+** F0nm_8GoC  XMOVU.B	(Xm, Ro), Rn		//
+** F0nm_8goD  XMOV.W	(Xm, Ro), Rn		//
+** F0nm_8GoD  XMOVU.W	(Xm, Ro), Rn		//
+** F0nm_8goE  XMOV.L	(Xm, Ro), Rn		//
+** F0nm_8GoE  XMOVU.L	(Xm, Ro), Rn		//
+** F0nm_8goF  XMOV.Q	(Xm, Ro), Rn		//
+** F0nm_8GoF  XMOV.X	(Xm, Ro), Xn		//
+
+
 * F0ez_9zzz
 
 * F0dd_Addd
@@ -1717,14 +1948,14 @@ F1zz Instruction Block:
 ** F1nm_2Gdd  LEA.L		(Rm, disp9u), Rn
 ** F1nm_3gdd  MOV.Q		Rn, (Rm, disp9u)
 ** F1nm_3Gdd  LEA.Q		(Rm, disp9u), Rn
-** F1nm_4gdd  / (Old FMOV.S Store)
-** F1nm_4Gdd  / (Old FMOV.S Store, GPR)
-** F1nm_5gdd  / (Old FMOV.D Store)
-** F1nm_5Gdd  MOV.X		Rn, (Rm, disp9u)
-** F1nm_6gdd  /  (Old FMOV.S Load)
-** F1nm_6Gdd  /  (Old FMOV.S Load, GPR)
-** F1nm_7gdd  /  (Old FMOV.D Load)
-** F1nm_7Gdd  MOV.X		(Rm, disp9u), Rn
+** F1nm_4gdd  FMOV.S	Rn, (Rm, disp9u)	//(FMOV)
+** F1nm_4Gdd  FMOV.H	Rn, (Rm, disp9u)	//(FMOV)
+** F1nm_5gdd  MOV.C		Cn, (Rm, disp9u)	//(MOVC)
+** F1nm_5Gdd  MOV.X		Rn, (Rm, disp9u)	//(MOVX)
+** F1nm_6gdd  FMOV.S	(Rm, disp9u), Rn	//(FMOV)
+** F1nm_6Gdd  FMOV.H	(Rm, disp9u), Rn	//(FMOV)
+** F1nm_7gdd  MOV.C		(Rm, disp9u), Cn	//(MOVC)
+** F1nm_7Gdd  MOV.X		(Rm, disp9u), Rn	//(MOVX)
 ** F1nm_8gdd  MOV.B		(Rm, disp9u), Rn
 ** F1nm_8Gdd  MOVU.B	(Rm, disp9u), Rn
 ** F1nm_9gdd  MOV.W		(Rm, disp9u), Rn
@@ -1789,7 +2020,7 @@ F2zz Instruction Block  (Imm9 Block):
 ** F2n1_Cfjj  LDIN{D}	Imm10n, Rn				//(PrWEX) Alt
 ** F2n2_Cfjj  LDISH		Imm8u, Rn				//(PrWEX) Rn=(Rn<<8)|Imm8
 *** Jumbo: LDISH32	Imm32, Rn
-*** Jumbo+(E.m==1): (E.q?BSR:BRA) Disp33s		//?
+*** / Jumbo+(E.m==1): (E.q?BSR:BRA) Disp33s		//?
 ** F2n3_Cfjj  LDIHI{Q}	Imm10u, Rn				//Load immed into High bits (31:22) or (63:54)
 ** F2n4_Cfjj  TST{Q}	Imm10u, Rn				//SR.T=!(Imm AND Rn)
 ** F2n5_Cfjj  TST{Q}	Imm10n, Rn				//SR.T=!(Imm AND Rn)
@@ -1953,6 +2184,7 @@ The layout of the F8 block will thus be modified slighly with XGPR and two Imm24
 
 Alternative 2 (Hx, W0):
 * FFw0_00zz_F0nm_ZeoZ  "OP Rm, Ro, Rn"
+* FFw0_00ii_F0nm_ZeoZ  "OP Rm, Ro, Rn, Imm8"
 * FFw0_00ii_F1nm_Zeii  "OP (Rm, Disp17s), Rn"
 * FFw0_00ii_F2nm_Zeii  "OP Rm, Imm17, Rn"
 * FFw0_00ii_F2nZ_Zeii  "OP Imm18, Rn"
@@ -2013,6 +2245,11 @@ These blocks will be called FE0..FE7 and FF0..FF7.
 * FF0..FF3: Execute Always
 * FF4..FF7: Wide Execute
 
+Where FF0..FF3 is:
+* FFgz_zzzz_0Znm  -
+* ...
+* FFgz_zzzz_3Znm  -
+
 While following a generic pattern:
 * FFeo-xxxx-Zxnm (Generic)
 * FFeZ-iiii-ZZnm "Rm, Imm17, Rn"
@@ -2060,13 +2297,20 @@ While following a generic pattern:
 
 ==== Op24 (Possible) ====
 
-These are only intended to exist in microcontroller configurations.
+These are intended to only exist in microcontroller configurations.
+This encoding is mutually exclusive with Op32_XGPR.
+Op24 and OP32_XGPR encodings are not allowed to exist at the same time.
+
+Alignment Restrictions:
+* Note odd addresses (LSB set) may only encode a 16 or 24-bit operation.
+* The normal (word-based) branch ops will always land on an even target.
+* Function entry points are required to be on an even address.
 
 Escape case for 24-bit instructions:
 * ZZnm_eo (3R)
 * ZZnm_eZ (2R)
 
-These could improve code density over the 32-bit encodings.
+These could be used to improve code density over using 32-bit encodings.
 
 * 70nm_go  ADD		Rm, Ro, Rn
 * 70nm_Go  ADD		Rm, Imm5, Rn
@@ -2125,14 +2369,12 @@ Map:
 * 9Fzz_Gn  (0R / 1R Space)
 
 
-Odd addresses may only encode a 16 or 24-bit operation.
-
 Bxx.B will be a byte-aligned branch op.
 
 
 ==== Op32_XGPR (Possible) ====
 
-The XGPR space will use an encoding space which overlaps with Op24, and is as such mutually exclusive.
+The Op32_XGPR encoding space will use an encoding space which overlaps with Op24, and is as such mutually exclusive.
 
 Will use the encoding spaces:
 * 7wnm_ZeoZ, Maps to F0nm_ZeoZ
@@ -2148,6 +2390,7 @@ With 'W.w' as the WEX bit.
 ** W.i=1: Map to F1
 
 For Disp5u encodings in the F0nm_ZeoZ block, the Disp5u is expanded to Disp6s.
+* This allows these to encode a load or store with a negative displacement.
 
 
 === Wide Execution 2 (Optional) ===
@@ -2232,17 +2475,24 @@ Profile 3 (WEX 3-Wide): Triple Lane ALU, Dual Lane IO
 * Accessing MMIO is only allowed from Lane 1.
 * Simultaneous load and store to the same cache line will be undefined as to whether the old or new value is read.
 
-Profile 4 (WEX 5-Wide, WEX5W): Five Lane ALU, Dual Lane IO
+Profile 4 (WEX 5-Wide, WEX5W): Five Lane ALU, Dual Lane IO, No Interleave
 * There are 5 WEX lanes (5/4/3/2/1)
 * Both the first and second lane may perform IO.
-* Lanes will use interleving rules as defined for SMT.
-** SMT Interleving rules will apply even if SMT is not used.
+* No interleaved encodings are allowed.
+** Jumbo encodings which would use interleaving are seen as Non-Encodable.
+** This will be to preserve the linear / parallel equivalence rule.
 
-Profile 5 (WEX 6-Wide, WEX6W): Six Lane ALU, Dual Lane IO
+Profile 5 (WEX 5-Wide, WEX5W): Five Lane ALU, Dual Lane IO
+* There are 5 WEX lanes (5/4/3/2/1)
+* Both the first and second lane may perform IO.
+* Lanes will use interleaving rules as defined for SMT.
+** SMT Interleaving rules will apply even if SMT is not used.
+
+Profile 6 (WEX 6-Wide, WEX6W): Six Lane ALU, Dual Lane IO
 * There are 6 WEX lanes (6/5/4/3/2/1)
 * Both the first and second lane may perform IO.
-* Lanes will use interleving rules as defined for SMT.
-** SMT Interleving rules will apply even if SMT is not used.
+* Lanes will use interleaving rules as defined for SMT.
+** SMT Interleaving rules will apply even if SMT is not used.
 
 Many instructions will only exist in the first lane:
 * Memory operations
