@@ -9,6 +9,9 @@ BGBTech3
 ** The format is "sufficiently not awful" for this.
 * Engine: C + OpenGL
 
+
+=== Conceptual ===
+
 Conceptual Design:
 * Will use low-resolution graphics for block textures.
 ** Probably 32x32 or 64x64
@@ -63,8 +66,10 @@ Chunks/Regions:
 * Region Size: 128x128x128 blocks (8x8x8 chunks)
 * Chunk Size: 16x16x16
 * Each chunk has a 4b/8b index for each block.
+
+Block:
 * Each block is 32 or 64 bits.
-** (63:32): Reserved for now.
+** (63:32): Reserved for now (MBZ).
 ** (31:24): Occlusion Bits (Full Block)
 ** (23:20): Sky Light (Transparent) / Attrib (Solid)
 ** (19:12): Block Light (Transparent) / Attrib (Solid)
@@ -98,19 +103,23 @@ Block Light Color:
 * 8: Azure (Blue/Cyan, Middle Saturation)
 * F: Rose (Red/Magenta, Middle Saturation)
 
-Colors:
-* 1=Blue, 2=Green, 3=Cyan, 4=Red, 5=Magenta, 6=Yellow
+Block Light Colors:
+* 1/9=Blue, 2/A=Green, 3/B=Cyan, 4/C=Red, 5/D=Magenta, 6/E=Yellow
 
 Within the lighting system, the color will be seen as a vector, rather than an absolute color point (hence the loss of black/white/gray distinction).
 
 Note that no color will be allowed for light with an intensity of 0.
+* Intensity 0 will correspond to monochromatic black.
+* Intensity 15 will correspond to full brightness.
+** The Mono-White case will pass the base color unmodified.
+** The Mono-White case will be assumed to represent 1.0 on a unit sphere.
 
 
 Sky Light:
-* Stores a 4-bit intensity.
+* Stored as a 4-bit intensity.
 * Gives light visible from sky in open-sky terrain.
 ** This is multiplied by the current day-light for the time-of-day.
-** This use is N/A for worlds lacking a sun or similar.
+** This use is N/A for worlds lacking a sun or similar (always assumed 0).
 
 Note that the Light fields will only apply to transparent block types:
 * Most solid blocks will store them as 0.
@@ -137,6 +146,11 @@ The offsets directly following the chunk list will be buffers:
 * 1: Static Entity List
 * 2: Live Entity List
 
+The first 16 bytes of the region image will be used for a magic:
+* (0.. 7): "BTMRGN01"
+* (8..11): Logical size for region image (bytes)
+** Not required to match filesize.
+** Required to be larger than the size of the image data.
 
 Chunks:
 * BYTE maskFlag;
@@ -181,7 +195,7 @@ Chunks will be stored in an RP2 compressed form, with a 32-bit header:
 An unexpected magic or similar will be interpreted as likely data corruption.
 
 May define a few block-type ranges for now:
-*  0..  7: Air-like blocks (non-solid, invisible).
+*  0..3: Air-like blocks (non-solid, invisible).
 ** 0: Void
 ** 1: Cave Air
 ** 2: Open Air (Generic)
@@ -199,6 +213,27 @@ The 0,0,0 block may not contain Void in generated terrain.
 * This block being Void indicates chunks which have not been generated.
 
 The Sky Air case will be a special case for air which has a direct unobstructed view of the sky. In most cases, it will readily decay into Open Air.
+
+
+Occlusion Bitmap:
+* Bits will be organized per-chunk, each 4096 bits / 512 bytes.
+* If it is 256K, it will represent a raw/unpacked bitmap.
+* If less than 64K, it will be in a packed form.
+
+In the unpacked form, each chunk will have its own section of the bitmap.
+* There is no index in this case.
+
+The packed form will have an index:
+* Will start with a 1K index, 16-bits per chunk.
+* These will encode an index into the rest of the bitmap (starts at 2).
+* Index values 0 and 1 in packed bitmaps will be special:
+** 0: Chunk contains only air blocks.
+** 1: Chunk contains only non-air blocks.
+** These overlap with what "would be" the space for the index structure.
+* Currently, the packed form will be limited to being under 64K.
+** Note that each mixed chunk will get its own spot in the bitmap.
+** Exceeding this limit will require using the unpacked form.
+
 
 
 === Entity Data ===
@@ -232,6 +267,9 @@ The entities will be contained within an 'entities' tag in both cases.
 ** org_z (real attrib): Gives the Z origin.
 ** yaw (int attrib): Gives the yaw angle.
 ** pitch (int attrib): Gives the pitch angle.
+** id (int attrib): Number that identifies the entity.
+*** This will be a sequence number assigned on entity creation.
+*** No two live entities will be allowed to have the same ID number.
 ** Other attributes will depend on the classname.
 ** Entities may contain sub-tags.
 *** These will depend on the entity in question.
@@ -239,7 +277,7 @@ The entities will be contained within an 'entities' tag in both cases.
 The origin will be given in absolute world coordinates.
 * These will be relative to a 1 meter base unit.
 * The X and Y coordinates will be constrained to the range of 0 to 65536.
-* The Z coordinate will be constrained to 0 to 127.
+* The Z coordinate will be constrained to 0 to 128.
 
 
 === Network Protocol (Possible) ===
@@ -257,4 +295,6 @@ Assume that engine will internally use a client/server model.
 * Will probably use traditional "Sliding AABB" physics.
 
 Relative positions will always be encoded in "closest reachable distance" form (for entities near the world seam).
+* For a relative position near the seam, it will cross the seam.
+* A path across the world interior will not be used if it is a larger distance.
 
