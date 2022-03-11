@@ -28,6 +28,7 @@ Several ISA Profiles may exist:
 * D: Lite + Fix32 + SoftFPU
 * E: Lite + SoftFPU
 * F: Lite + GFP
+* G: Full Features, 96-bit address space.
 
 The compiler is not to use features which are absent in a given profile, and will not assume the presence of features marked as optional unless specified as part of the current pofile.
 
@@ -148,7 +149,7 @@ Control Registers:
 * C16 / PC2: Program Counter (SMT)
 * C17 / LR2: Link Register (SMT)
 * C18 / SR2: Status Register (SMT)
-* C19: Reserved
+* C19 / TEAH: Translation Effective Address (High Bits)
 * C20 / SPC2: Saved PC (SMT)
 * C21 / SSP2: Saved SP (SMT)
 * C22 / GBR2: Global Base Register (SMT)
@@ -312,8 +313,9 @@ EXSR Codes:
 * Bits 15..12:
 ** 0x8: General Fault
 ** 0xA: MMU/TLB
+** 0xB: Inter-Processor Hard Interrupt
 ** 0xC: IRQ or Software Interrupt
-** 0xD: Software Interrupt
+** 0xD: Software Interrupt / Inter-Processor Soft Interrupt
 ** 0xE: Syscall
 ** 0xF: Processor Internal
 * General Faults:
@@ -343,6 +345,8 @@ EXSR Codes:
 ** 0xA000: General Fault
 ** 0xA001: TLB Miss
 ** 0xA002: TLB ACL Check
+* Inter-Processor Hard:
+** 0xB000: Core Boot To Address.
 * Syscall
 ** 0xEnxx: System Call, xxx gives the SysCall ID (12 bits).
 * Bits (11:8) will be used for inter-core routing.
@@ -373,6 +377,7 @@ On interrupt Entry:
 * The status code for the interrupt will be loaded into EXSR.
 ** Set SR.BL, SR.MD, and SR.RB
 * TEA will be set to the Fault Address (if relevant for the interrupt).
+* TEAH will be set to the High Fault Address (if relevant for the interrupt).
 * EXSR will be set to the exception code in the low 16 bits.
 ** The high 32 bits will hold the saved bits from SR.
 ** The remaining 16 bits may be used by the handler mechanism.
@@ -402,9 +407,9 @@ SystemCalls:
 
 Base Physical Memory Map (32-bit):
 * 00000000 .. 00007FFF: Boot ROM
-* 00008000 .. 0000BFFF: (Reserved)
+* 00008000 .. 0000BFFF: Extended Boot ROM (Optional)
 * 0000C000 .. 0000DFFF: Boot SRAM
-* 0000E000 .. 0000FFFF: Reserved
+* 0000E000 .. 0000FFFF: Extended Boot SRAM (Optional)
 * 00010000 .. 000FFFFF: Reserved
 * 00100000 .. 00FFFFFF: Reserved
 * 01000000 .. 7FFFFFFF: DRAM
@@ -454,6 +459,8 @@ Change:
 * If JQ is Set, the MMIO range at 0000Fzzzzzzz will be disabled. In this case, the entire 47 bit userland will behave as a contiguous address range.
 * The 44-bit Expanded MMIO range will only be enabled if JQ is Set.
 
+If XMOV is supported, the quadrant bits will be used regardless of the JQ setting, however, operation in 32-bit mode will behave as-if Bits (47:32) were set to zero.
+
 
 === MMU ===
 
@@ -496,6 +503,8 @@ X2TLB (Possible):
 VUGID:
 * (15:10) = VGID / VUID(Swap)
 * ( 9: 0) = VUID / VGID(Swap)
+* May be interpreted as a PID or ACLID.
+** In these cases, VUGID is treated as a single 16-bit unit.
 
 ASID:
 * (15:10) = AGID (0=Shared, Global)
@@ -505,12 +514,12 @@ KR Access:
 * (11): Other X
 * (10): Other W
 * ( 9): Other R
-* ( 8): Group X
-* ( 7): Group W
-* ( 6): Group R
-* ( 5): User X
-* ( 4): User W
-* ( 3): User R
+* ( 8): Group X (VUGID Check Only)
+* ( 7): Group W (VUGID Check Only)
+* ( 6): Group R (VUGID Check Only)
+* ( 5): User X (VUGID Check Only)
+* ( 4): User W (VUGID Check Only)
+* ( 3): User R (VUGID Check Only)
 * ( 2): VUGID Mode 2
 * ( 1): VUGID Mode 1
 * ( 0): VUGID Mode 0
@@ -520,13 +529,17 @@ If Keyring Check is Enabled, VUGID Mode will have several modes:
 * 001: Perform VUGID Check, Access Check is Pass or Fail (Access Fault).
 * 010: Always Generate ACL Check Exception (on ACL Miss)
 * 011: Perform VUGID Check, Generate ACL Check if no keys match (ACL Miss).
-* 100: Reserved
+* 100: Possible, Restricted Execute Mode
 * 101: Same as in 001, But swap the UID and GID fields.
-* 110: Reserved
+* 110: Same as in 010, Grant Privledge on Execute.
 * 111: Same as in 011, But swap the UID and GID fields.
 
 If Keyring Check is Disabled, VUGID access checks are ignored (Always Pass).
 * Only the normal page access checks are used.
+
+When executing code within a Privledge on Execute page, the MMU is to behave as if the VUGID for the currently executing page were present within KRR. This may replace whatever is the last entry in the register. Note that the KRR must also grant Execute to this page when interpreting the VUGID as an ACLID.
+
+The Restricted Execute mode would operate as-if the KRR contained only the VUGID from the page being executed.
 
 
 Page Control:
@@ -554,10 +567,10 @@ Page Control:
 * ( 0): PR.V0, Page Is Valid (Mode)
 
 Valid 1/0:
-* 00: Not Valid
-* 01: Valid (Normal Page), Low Range (X2TLB)
+* 00: Not Valid (This TLBE will be ignored).
+* 01: Valid Exclusive (Normal Page), Low Range (X2TLB)
 * 10: High-Range (X2TLB), Addr(95:48)
-* 11: Reserved
+* 11: Valid Shared (Normal Page), Low Range (X2TLB)
 
 Size 1/0 (Base=4K):
 * 00:  4K Page (Single Page)
@@ -583,6 +596,9 @@ If NC is Set and NU is Clear:
 * If NR or NW are Set, these are ignored in Supervisor Mode.
 ** The NC flag is Ignored if NX is Set.
 
+Valid Shared/Exclusive Mode:
+* Valid Exclusive: Assume that page is only mapped once.
+* Valid Shared: Assume that this page may be in use multiple places.
 
 Keyring checks are enabled via the Keyring Register (KRR):
 * This register is interpreted as four 16-bit word values.
@@ -933,7 +949,7 @@ Note that interleaving the jumbo prefixes violates the equivalence between seque
 === XMOV (Possible) ===
 
 Possible Extension, Extended Address Space
-* Will extend the address space to 96 or 112 bits.
+* Will extend the address space to 96 bits.
 * Addresses in the extended space will be encoded as pairs.
 * Note that only the low 48 bits are necessarily linear.
 ** The high 48 may represent a sparse and non-linear space.
@@ -1425,7 +1441,7 @@ Major Ranges
 * F6zz_zzzz (Repeat F2zz, WEX2 Hint)
 * F7zz_zzzz (Repeat F3zz, WEX2 Hint)
 * F8Xn_jjjj (Imm16 Instructions)
-* F9Xn_jjjj (Reserved)
+* F9nm_XeoX (Reserved, More 3R Space)
 * FAjj_jjjj (LDIZ Imm24, DLR)
 * FBjj_jjjj (LDIN Imm24, DLR)
 * FCzz_zzzz (Repeat F8zz, WEX2 Hint)
@@ -1510,6 +1526,8 @@ F0zz Instruction Block:
 ** F0nm_1Go7  XORX		Xm, Xo, Xn			//(ALUX) Xn=Xm^Xo
 
 ** F0nm_1ez8
+*** F0nm_1gA8 MOVZT		Rm, Rn				//MOV, Zero Tag
+*** F0nm_1GA8 XMOVZT	Xm, Xn				//XMOV, Zero Tag
 *** F0nm_1gB8 SNIPEDC	Rm, Rn				//Calculate L1 D$ Snipe Address
 *** F0nm_1GB8 SNIPEIC	Rm, Rn				//Calculate L1 I$ Snipe Address
 
@@ -1750,8 +1768,6 @@ F0zz Instruction Block:
 *** F019_3en0  /
 *** F01A_3en0  /
 *** F01B_3en0  /
-*** F01C_3en0  /
-*** F01D_3en0  /
 
 *** F01C_3en0  INVIC	Rn
 *** F01D_3en0  INVDC	Rn
@@ -1773,13 +1789,16 @@ F0zz Instruction Block:
 *** F02F_3en0  BF.L		(PC, Rn)	//Branch, DWord Scale
 
 *** F033_3en0  MOVNT	Rn
-*** F034_3en0  ROTL		Rn
-*** F035_3en0  ROTR		Rn
+*** F034_3en0 ? ROTL		Rn
+*** F035_3en0 ? ROTR		Rn
 *** F036_3en0  ROTCL	Rn
 *** F037_3en0  ROTCR	Rn
-*** F038_3en0  SHLL		Rn
-*** F039_3en0  SHLR		Rn
-*** F03A_3en0  SHAR		Rn
+*** F038_3en0 ? SHLL		Rn
+*** F039_3en0 ? SHLR		Rn
+*** F03A_3en0 ? SHAR		Rn
+
+*** F03E_3en0  MOVST	Rn
+*** F03F_3en0  MOVPQ	Rn
 
 *** F068_3en0  TRAP		Rn
 *** F069_3en0  WEXMD	Imm5u
@@ -1790,7 +1809,8 @@ F0zz Instruction Block:
 *** F082_3en0  /
 *** F083_3en0  /
 
-** F0nm_3eo1  -
+** F0nm_3go1  MOVTT		Rm, Ri, Rn		//(TTAG) High 16 bits from Rn
+** F0nm_3Go1  MOVTT		Rm, Imm5u, Rn	//(TTAG) Set Type-Tag
 ** F0nm_3go2  ROTLQ		Rm, Ro, Rn		//(ALU) Rotate Left (64b)
 ** F0nm_3Go2  SHARX		Xm, Ro, Xn		//(ALUX) Shift Arithmetic (128b)
 ** F0nm_3go3  ROTRQ		Rm, Ro, Rn		//(ALU) Rotate Right (64b)
@@ -1799,7 +1819,7 @@ F0zz Instruction Block:
 ** F0nm_3Go4  SHADX		Xm, Ro, Xn		//(ALUX) Shift Arithmetic (128b)
 ** F0nm_3go5  -
 ** F0nm_3Go5  SHLDX		Xm, Ro, Xn		//(ALUX) Shift Logical (128b)
-** F0nm_3go6  ROTL.L	Rm, Ro, Rn		//(ALUX) Rotate Left (32b)
+** F0nm_3go6  ROTL.L	Rm, Ro, Rn		//(ALU) Rotate Left (32b)
 ** F0nm_3Go6  ROTLX		Xm, Ro, Xn		//(ALUX) Rotate Left (128b)
 ** F0nm_3ez7  SWxP.x	Rm, Rn			//(GSV) SWAP and SWCP
 
@@ -1809,7 +1829,7 @@ F0zz Instruction Block:
 
 * F0nm_4eoz (Follows a similar pattern as F0nm_0zz0)
 ** F0nm_4go0  MOV.X		Xn, (Rm, Disp5)		//(MOVX2) Store Pair
-** F0nm_4Go0  -
+** F0nm_4Go0  MOV.C		Cn, (Rm, Disp5)		//(MOVC)
 ** F0nm_4go1  -
 ** F0nm_4Go1  -
 ** F0nm_4go2  -
@@ -1826,7 +1846,7 @@ F0zz Instruction Block:
 ** F0nm_4Go7  -
 
 ** F0nm_4go8  MOV.X		(Rm, Disp5), Xn		//(MOVX2) Load Pair
-** F0nm_4Go8  -
+** F0nm_4Go8  MOV.C		(Rm, Disp5), Cn		//(MOVC)
 ** F0nm_4go9  -
 ** F0nm_4Go9  -
 ** F0nm_4goA  -
@@ -1896,7 +1916,7 @@ F0zz Instruction Block:
 ** F0nm_6Go9 ? BLKUTX3L	Xm, Ro, Rn			//(RGBX) Extract Pixel, UTX3 LDR
 ** F0nm_6goA ? BLINTA	Rm, Ro, Rn			//(RGBX) Bilinear Interpolate (2p)
 ** F0nm_6GoA ? BLINT	Xm, Xo, Xn			//(RGBX) Bilinear Interpolate
-** F0nm_6goB  -
+** F0nm_6goB ? BITSEL	Rm, Ro, Rn			//(?) Rn = (Rm & Ro) | (Rn & ~Ro)
 ** F0nm_6GoB  -
 ** F0nm_6goC ? BLKUAB1	Rm, Ro, Rn			//(UAB) Extract Sample
 ** F0nm_6GoC ? BLKUAB2	Rm, Ro, Rn			//(UAB) Extract Sample
@@ -1915,7 +1935,7 @@ F0zz Instruction Block:
 
 * F0zz_8zzz (XMOV Block)
 ** F0nm_8gd0  XMOV.B	Rn, (Xm, Disp5)		//
-** F0nm_8Gd0  -
+** F0nm_8Gd0  ? XLEA.B	(Xm, Disp5), Xn		//
 ** F0nm_8gd1  XMOV.W	Rn, (Xm, Disp5)		//
 ** F0nm_8Gd1  -
 ** F0nm_8gd2  XMOV.L	Rn, (Xm, Disp5)		//
@@ -1923,7 +1943,7 @@ F0zz Instruction Block:
 ** F0nm_8gd3  XMOV.Q	Rn, (Xm, Disp5)		//
 ** F0nm_8Gd3  XMOV.X	Xn, (Xm, Disp5)		//
 ** F0nm_8go4  XMOV.B	Rn, (Xm, Ro)		//
-** F0nm_8Go4  -
+** F0nm_8Go4  ? XLEA.B	(Xm, Ro), Xn		//
 ** F0nm_8go5  XMOV.W	Rn, (Xm, Ro)		//
 ** F0nm_8Go5  -
 ** F0nm_8go6  XMOV.L	Rn, (Xm, Ro)		//
@@ -1948,17 +1968,19 @@ F0zz Instruction Block:
 ** F0nm_8GoF  XMOV.X	(Xm, Ro), Xn		//
 
 
-* F0ez_9zzz
+* F0nm_9eoZ  (3R Space / Dedicated FPU)
 
-* F0dd_Addd
-* F0dd_Bddd
+* F0nm_AeoZ  (3R Space)
+* F0nm_BeoZ  (3R Space)
 
 * F0dd_Cddd  BRA	(PC, disp20s)		//Branch, +/- 1MB
 * F0dd_Dddd  BSR	(PC, disp20s)		//Call, +/- 1MB
-* F0dd_Eddd  BT		(PC, disp20s)		//Branch True, +/- 1MB
-* F0dd_Fddd  BF		(PC, disp20s)		//Branch False, +/- 1MB
+* F0dd_Eddd ? BT	(PC, disp20s)		//1, Branch True, +/- 1MB
+* F0dd_Fddd ? BF	(PC, disp20s)		//1, Branch False, +/- 1MB
 
 Branch ops may only exist in lane 1.
+
+1: These encodings are being Deprecated in favor of E0dd_Cddd and E4dd_Cddd.
 
 
 ==== F1zz Instruction Block ====
@@ -2026,7 +2048,9 @@ F2zz Instruction Block  (Imm9 Block):
 * F2nm_4Gjj  ADDU.L		Rm, Imm9n, Rn		//ADD 32 ZX, One-Ext Imm
 * F2nm_5gjj  AND		Rm, Imm9u, Rn		//
 * F2nm_6gjj  OR			Rm, Imm9u, Rn		//
+* F2nm_6Gjj  SHADX		Xm, Imm8, Xn		//(ALUX)
 * F2nm_7gjj  XOR		Rm, Imm9u, Rn		//
+* F2nm_7Gjj  SHLDX		Xm, Imm8, Xn		//(ALUX)
 
 * F2nm_8pjj  SHAD		Rm, Imm8, Rn		//E.i=0
 * F2nm_8Pjj  SHAD.Q		Rm, Imm8, Rn		//E.i=0
@@ -2068,8 +2092,8 @@ F2zz Instruction Block  (Imm9 Block):
 ** F2n3_Dfjj  MUL{S/U}.W	Imm10n, Rn			//Rn=Rn*Imm10n
 ** F2n4_Dfjj ? LDIROZ{Q}	Imm10u, Rn			//Load + ROTL
 ** F2n5_Dfjj ? LDIRON{Q}	Imm10n, Rn			//Load + ROTL
-** F2n6_Dfjj  -
-** F2n7_Dfjj  -
+** F2n6_Dfjj ? JCMPZ{Q}xx	Rn, Disp8s			//(JCMP) JCmp (Rn xx 0)
+** F2n7_Dfjj ? JCMPZ{Q}xx	Rn, Disp8s			//(JCMP) JCmp (Rn xx 0)
 * F2nz_Efjj
 * F2nz_Ffjj
 
@@ -2212,6 +2236,7 @@ Alternative 2 (Hx, W0):
 * FFw0_0vzz_F0nm_ZeoZ  "OP Rm, Ro, Rn"
 * FFw0_0vii_F0nm_ZeoZ  "OP Rm, Ro, Rn, Imm8"
 * FFw0_0Vii_F0nm_ZeoZ  "OP Rm, Imm9s, Ro, Rn"
+* FFw0_0Vii_F0nm_ZGiZ  "OP Rm, Imm17s, Rn"		//Imm5u
 
 * FFw0_00ii_F1nm_Zeii  "OP (Rm, Disp17s), Rn"
 * FFw0_00ii_F2nm_Zeii  "OP Rm, Imm17, Rn"
@@ -2224,8 +2249,19 @@ Alternative 2 (Hx, W0):
 
 * FFw0_iiii_F8Zn_iiii  "OP Imm33s, Rn"
 
+* FFw0_iiii_F84n_iiii  ADD	Imm33s, Rn		//(Op64)
+* FFw0_iiii_F85n_iiii  ADD	Imm33s, Rk		//(Op64)
+** Wnmi=zz00: ADD
+** Wnmi=zz01: MOVLD		//Load Imm32 into high 32-bits of dest.
+** Wnmi=zz10: ?
+** Wnmi=zz11: XMOVTT	//Split Imm32 into high 16-bits of target 
+
 * FFw0_iiii_F88n_iiii  FLDCF	Imm32u, Rn		//(Op64)
 * FFw0_iiii_F89n_iiii  FLDCF	Imm32u, Rk		//(Op64)
+** Wnmi=zz00: FLDCF
+** Wnmi=zz01: ? PLDCH (2x Binary16 to 2x Single)
+** Wnmi=zz10: ? PLDCM8SH (4x FP8S to 4x Binary16)
+** Wnmi=zz11: ? PLDCM8UH (4x FP8U to 4x Binary16)
 
 ** These extend the existing encoding space
 ** Relying on the base-op for predication and/or WEX.
@@ -2242,16 +2278,8 @@ The V.w flag will apply to 3R/3RI (Imm5u) encodings (V.w, E.q):
 * { 0, 0 }: 3R ( Rm, Ro, Rn, Rn )
 * { 1, 0 }: 4R ( Rm, Ro, Rp, Rn )
 * { 0, 1 }: 3R ( Rm, Imm17s, Rn, Rn )
-* { 1, 1 }: 4R ( Rm, Imm11s,  Ro, Rn )
+* { 1, 1 }: 4R ( Rm, Imm11s, Ro, Rn )
 
-The V.w flag will apply to Ld/St:
-* 0: (Rm, Ro)		-> (Rm, Ro, Disp11u/0)
-* 0: (Rm, Disp5)	-> (Rm, Disp17s)
-* 1: (Rm, Ro)		-> (Rm, Ro*Sc, Disp9u/0)
-* 1: (Rm, Disp5)	-> (Rm, Disp17s*1)
-
-With both an index and displacement, the displacement field will be unscaled.
-Support for non-zero displacements will be an optional extension.
 
 
 Immediate values may be extended by 8 bits:
@@ -2283,6 +2311,40 @@ The W.w bit may be used to select the use of SR.S as a Predicate.
 For CMPxx ops within F2zz, W.m will select SR.S as the output bit.
 
 
+==== Jumbo Op40x2 (Optional) ====
+
+Will define an Op40x2 Prefix (78ww_vvii).
+
+An Op64 Prefix may be used in a bundle:
+* Op40x2 | OpB | OpA
+Where 
+* Op40x2 will have the form: 78ww_vvii
+* OpB will be: F4..F7, or EA/EB, EE/EF
+* OpA will be: F0..F3, or E0..E7
+Which will be decoded as-if this were a pair of Op64 instructions.
+
+Each virtual Op64 instruction will have a prefix encoded as if it were:
+* FFw0_0vxi
+
+Where vi will expand to vxi:
+* wxjj_iiii -> wxxx_xxjj_iiii
+
+Within RiMOV encodings, the unpacking will differ:
+* 0xjj_iiii -> 0xxx_xxjj_iiii
+* 1xjj_iiii -> 1xxx_xxjj_iiii	//(Rm, Disp13s)
+* 1xjj_iiii -> 1jjx_xxxx_iiii	//(Rm, Ro*Sc, Disp4u/0)
+
+* Namely: F0/F4 Block, Major=0/4/8, Minor=4..7, C..F
+
+
+Possible, Op40x1:
+* 78nm_ZeoZ_Ywvi
+Will be unpacked as if it were:
+* FFw0_0vxi_FYnm_ZeoZ
+Where: Y=0..3
+
+
+
 ==== Op64 RiMOV ====
 
 The RiMOV Extension will be a special case of Op64, which will extend the capabilities of Load/Store instructions.
@@ -2294,7 +2356,17 @@ This extension will provide:
 ** Unlike normal Load/Store operations, this displacement is unscaled.
 
 
-==== Jumbo Op48 ====
+The V.w flag will apply to Ld/St:
+* 0: (Rm, Ro)		-> (Rm, Ro, Disp11u/0)
+* 0: (Rm, Disp5)	-> (Rm, Disp17s)
+* 1: (Rm, Ro)		-> (Rm, Ro*Sc, Disp9u/0)
+* 1: (Rm, Disp5)	-> (Rm, Disp17s*1)
+
+With both an index and displacement, the displacement field will be unscaled.
+Support for non-zero displacements will be an optional extension.
+
+
+==== Jumbo Op48 (Possible/Drop) ====
 
 Possible:
 Use of a jumbo prefix followed by a 16-bit instruction may be used to encode 48-bit instruction forms.
@@ -2434,7 +2506,7 @@ Map:
 Bxx.B will be a byte-aligned branch op.
 
 
-=== Op32_XGPR (Possible) ===
+=== Op32 XGPR (Optional) ===
 
 The Op32_XGPR encoding space will use an encoding space which overlaps with Op24, and is as such mutually exclusive.
 
@@ -2453,6 +2525,15 @@ With 'W.w' as the WEX bit.
 
 For Disp5u encodings in the F0nm_ZeoZ block, the Disp5u is expanded to Disp6s.
 * This allows these to encode a load or store with a negative displacement.
+
+
+XGPR Encodings which are redundant with the Fz encodings will be reserved/invalid:
+* 70 (F0), Reserved
+* 78 (F4), Op40x2 Prefix
+* 90 (F2), Reserved
+* 91 (F1), Reserved
+* 98 (F6), Jumbo Reserved
+* 99 (F5), Jumbo Reserved
 
 
 === Wide Execution 2 (Optional) ===
@@ -2489,7 +2570,9 @@ WEX2 Would be based around 32-bit instructions, where:
 * F0zz..F3zz, represent the last instruction in a series.
 * F4zz..F7zz, represent an instruction which may execute in parallel.
 * F8zz/F9zz, may be used for Imm16 ops.
-* FAzz..FFzz, are not allowed in a WEX2 construct (Scalar Only).
+* FAzz/FBzz, are not allowed in a WEX2 construct (Scalar Only).
+* FCzz/FDzz, Imm16 ops, in parallel.
+* FEzz/FFzz, Jumbo Prefixes
 * E0zz..EFzz, Conditional ops are Scalar Only.
 ** With the exception of the PrWEX block (WEX only).
 
