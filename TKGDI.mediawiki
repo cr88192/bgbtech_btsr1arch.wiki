@@ -1,0 +1,67 @@
+TKGDI (TestKern Graphics Device Interface)
+* Abstract hardware-level interfaces to graphics and audio devices.
+* Basic Image Loading/Saving
+** For now, assume BMP/DIB, TGA, etc
+** Possibly also PNG and JPEG
+* Basic low-level window management.
+** Each window will be assumed to be a bitmap-backed drawable object.
+** Will not address individual GUI widgets (program will be responsible for UI widgets).
+* Windows and Devices will be accessed via handles.
+** Handles will implicitly know what sort of handle they are.
+* Bitmap graphics will be defined using a TKGDI_BITMAPINFOHEADER structure.
+** Will serve a similar function to that in the WinGDI.
+* Will define several native pixel formats:
+** RGB555A
+** RGBA32 (32-bit, aarrggbb)
+** UTX2
+** RGBI (16-color, 4-bpp)
+*** Non-Planar, 2 pixels per byte.
+
+For full-screen programs, there would be calls for setting up the screen and getting a screen handle.
+* For GUI programs, calls would be used instead to create a window (getting a handle to the window).
+* UI events would be handled via a polling-driven message-pump interface.
+** Possibly consider a PollSleep command?...
+** Would cause the calling program to sleep until an event arrives.
+
+TKBMP
+* Basic case will be a normal DIB Bitmap
+** Maybe consider RDIB?
+** BMP, RDIB, TGA, etc, can be differentiated via magic numbers.
+* Add LZ compressed RGB images (probably RP2 or LZ4).
+* Will also support UTX2 (with optional LZ compression)
+* biCompression:
+** '    ' | 'RGBA': Uncompressed RGBA
+*** biBitcount=15, biPlanes=1: RGB555A
+*** biBitcount=24, biPlanes=1: RGB24
+*** biBitcount=32, biPlanes=1: RGBA32
+*** biBitcount=4, biPlanes=1: Packed RGBI
+*** biBitcount=4, biPlanes=4: Planar RGBI (Legacy)
+** 'RGL3': RP2 Compressed RGBA
+** 'RGL4': LZ4 Compressed RGBA
+** 'UTX2': Raw UTX2
+** 'U2L3': RP2 Compressed UTX2
+** 'U2L4': LZ4 Compressed UTX2
+
+Note that only RGBA and UTX2 will be allowed for Blit calls.
+* TBD: Have some way to indicate Morton-order images?
+
+Example Calls:
+* int tkgBlitImage(TKHANDLE dev, int xoffs, int yoffs, TKGDI_BITMAPINFOHEADER *info, void *data);
+** xoffs/yoffs give the relative offset to blit the image.
+** Info describes the format and resolution of the image to blit.
+** Will copy entire source image to destination if possible.
+* int tkgBlitSubImage(TKHANDLE dev, int xodev, int yodev, TKGDI_BITMAPINFOHEADER *info, void *data,
+**    int xosrc, int yosrc, int xssrc, int yssrc);
+** Similar to the above, but performs a "crop" operation from source image.
+
+Likely, TKGDI should also specify a way to create and bind a TKRA-GL Context.
+* tkglSwapBuffers()
+** This would now manage any necessary blit operation.
+
+Likely also calls for converting images between Bitmap formats, ...
+* Would invoke codecs as necessary.
+
+Also Possible:
+* X Server?...
+** Would likely need to exist as an additional wrapper layer.
+** X would likely be a fairly heavyweight interface for this.
