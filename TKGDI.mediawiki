@@ -46,13 +46,24 @@ Note that only RGBA and UTX2 will be allowed for Blit calls.
 * TBD: Have some way to indicate Morton-order images?
 
 Example Calls:
-* int tkgBlitImage(TKHANDLE dev, int xoffs, int yoffs, TKGDI_BITMAPINFOHEADER *info, void *data);
+* TKGSTATUS tkgBlitImage(TKGHDC dev, int xoffs, int yoffs, TKGDI_BITMAPINFOHEADER *info, void *data);
 ** xoffs/yoffs give the relative offset to blit the image.
 ** Info describes the format and resolution of the image to blit.
 ** Will copy entire source image to destination if possible.
-* int tkgBlitSubImage(TKHANDLE dev, int xodev, int yodev, TKGDI_BITMAPINFOHEADER *info, void *data,
+* TKGSTATUS tkgBlitSubImage(TKGHDC dev, int xodev, int yodev, TKGDI_BITMAPINFOHEADER *info, void *data,
 **    int xosrc, int yosrc, int xssrc, int yssrc);
 ** Similar to the above, but performs a "crop" operation from source image.
+* TKGSTATUS tkgQueryDisplay(TKGDI_BITMAPINFOHEADER *ifmt,
+**	TKGDI_BITMAPINFOHEADER *ofmt);
+** Query primary display device if a display with a given format can be created.
+*** If ifmt is NULL, Fetch the current screen mode.
+*** If ofmt is NULL, Return Status based on if ifmt is a valid mode.
+*** If both are non-null, try to find a mode similar to ifmt, and then fill the parameters in ofmt.
+ ** The
+* TKGHDC tkgCreateDisplay(TKGDI_BITMAPINFOHEADER *info);
+** Create a Display with the requested mode.
+** Returns TKGHDC_NULL if the display can't be created.
+** If running in a GUI, may create a basic window.
 
 Likely, TKGDI should also specify a way to create and bind a TKRA-GL Context.
 * tkglSwapBuffers()
