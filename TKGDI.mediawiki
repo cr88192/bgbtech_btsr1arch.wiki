@@ -59,7 +59,6 @@ Example Calls:
 *** If ifmt is NULL, Fetch the current screen mode.
 *** If ofmt is NULL, Return Status based on if ifmt is a valid mode.
 *** If both are non-null, try to find a mode similar to ifmt, and then fill the parameters in ofmt.
- ** The
 * TKGHDC tkgCreateDisplay(TKGDI_BITMAPINFOHEADER *info);
 ** Create a Display with the requested mode.
 ** Returns TKGHDC_NULL if the display can't be created.
