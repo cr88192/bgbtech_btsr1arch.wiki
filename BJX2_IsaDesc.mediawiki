@@ -111,6 +111,25 @@ This form sign or zero extends the 32-bit result to 64 bits.
 Perform a bitwise AND of the source and destination values and store the result in the destination register.
 
 
+=== BCDADC / BCDSBB (BCD) ===
+
+* F0nm_1g88 BCDADC	Rm, Rn
+* F0nm_1g98 BCDSBB	Rm, Rn
+
+Perform addition or subtraction of Packed BCD numbers.
+
+The SR.T flag is used as a Carry or Borrow flag, and is updated based the result of the leftmost digit.
+
+For this instruction, the 64-bit register is interpreted as a 16-digit BCD number, with each 4 bits corresponding to a decimal digit (0..9). When performing an addition, if the result of adding a pair of digits (plus the carry) is larger than 9, then 6 will be added in this location (so A maps to 0, B to 1, ...), and a carry will be propagated to the next digit.
+
+The SBB case will be similar to ADC, but will perform a 9s complement remapping (0123456789 -> 9876543210) on Rm and will invert the value of SR.T.
+
+
+These instructions may be daisy-chained to support larger numbers.
+
+This instruction is only allowed in Lane 1.
+
+
 === BF / JF ===
 
 * 23dd       BF		(PC, disp8s)
@@ -127,6 +146,63 @@ Branch if False (SR.T is 0).
 The target address is computed and PC is updated to the new address if the condition is met.
 
 This instruction is only allowed in Lane 1.
+
+
+=== BNDCHK / BNDCMP (TTAG) ===
+
+* F0nm_1g08 BNDCHK.B	Rm, Rn				//Bounds Check (Byte Scale)
+* F0nm_1g18 BNDCHK.W	Rm, Rn				//Bounds Check (Word Scale)
+* F0nm_1g28 BNDCHK.L	Rm, Rn				//Bounds Check (DWord Scale)
+* F0nm_1g38 BNDCHK.Q	Rm, Rn				//Bounds Check (QWord Scale)
+
+* F0nm_3g08 BNDCMP.B	Rm, Rn				//Bounds Compare (Byte Scale)
+* F0nm_3g18 BNDCMP.W	Rm, Rn				//Bounds Compare (Word Scale)
+* F0nm_3g28 BNDCMP.L	Rm, Rn				//Bounds Compare (DWord Scale)
+* F0nm_3g38 BNDCMP.Q	Rm, Rn				//Bounds Compare (QWord Scale)
+
+* F0nm_1g48 BNDCHK		RmImm6u, Rn			//Bounds Compare
+* F0nm_1g58 BNDCMP		RmImm6u, Rn			//Bounds Compare
+
+Check or Compare Array Bounds.
+
+The Bounds Check operation will verify whether an index (given) in Rm, falls within the bounds of the array pointer given in Rn.
+
+The immediate forms will give the bounds to check as a byte offset.
+
+
+The pointer is assumed to follow the tagged pointer scheme defined in the ABI spec.
+
+The Check operation will determine bounds and, if the bounds check fails, will raise a bounds check exception. It will also raise an exception if given a tagged pointer that does not represent either a raw pointer or a bounded array.
+
+
+The Compare operation is similar, but will update SR.T based on the result.
+SR.T will be set if the access is in-bounds, or cleared if the access is out-of-bounds or is an unhandled type.
+
+Check and Compare will differ regarding the handling of Tagged Object:
+* BNDCHK.x will allow access to all Tagged Object types.
+* BNDCMP.x will only allow Tagged Object if the tag is 0000.
+
+
+The Bounded Pointer format is:
+* Bits (63:60)=Tag (0011)
+* Bits (59:56)=Array Bias
+* Bits (55:48)=Array Bound
+* Bits (47: 0)=Address
+
+The bound is given in bits (55:48) as an E5.F3 microfloat.
+* 00:  0  01:  1  02:  2  03:  3  04:  4  05:  5  06:  6  07:  7
+* 08:  8  09:  9  0A: 10  0B: 11  0C: 12  0D: 13  0E: 14  0F: 15
+* 10: 16  11: 18  12: 20  13: 22  14: 24  15: 26  16: 28  17: 30
+* 18: 32  19: 36  1A: 40  1B: 44  1C: 48  1D: 52  1E: 56  1F: 60
+* 20: 64  21: 72  22: 80  23: 88  24: 96  25:104  26:112  27:120
+* 28:128  29:144  2A:160  2B:176  2C:192  2D:208  2E:224  2F:240
+* 30:256  ...
+* 38:512  ...
+* ...
+
+The Bias is a value with the same exponent as the Bound, but represents a non-normalized value. It is added to the index prior to checking against the bound.
+
+These instructions will be part of the TTAG extension.
 
 
 === BRA / JMP ===
@@ -507,16 +583,17 @@ The immediate gives an index into a table of CPUID bits.
 Index 0:
 * (63:0): Gives an identifier for the processor.
 ** 'BJX2xxyy', Identifies core as BJX2.
-** 'xx' gives the major ISA Profile and Profile Version.
+** 'xx' gives the Baseline ISA Profile and Profile Version.
 ** 'yy' May give an additional version, or '  ' if absent.
 
 ISA Profiles:
-* 'A': Full Features
-* 'B': (Drop)
+* 'A': Full Profile, 48-bit Address Space, Has WEX3W and Jumbo
+* 'B': Fix32 Profile, Has FPU, Optional MMU
 * 'C': Basic, 32-bit Address Space.
-* 'D': Lite/Fix32 Profile, fixed-Length 32-bit instruction encodings
-* 'E': Lite Profile, No FPU or MMU, 32-bit Address Space
-* 'F': Lite Profile, Has GFP, No MMU, 32-bit Address Space
+* 'D': Fix32 Profile, No FPU, Optional MMU
+* 'E': Lite Profile, No FPU, Optional MMU, 32-bit Address Space
+* 'F': Lite Profile, Has FPU, Optional MMU, 32-bit Address Space
+* 'G': Full Profile, 96-bit Address Space, Has WEX3W and Jumbo
 
 This instruction is only allowed in Lane 1.
 
@@ -545,10 +622,14 @@ Index 1:
 * ( 27): XMOV Quadrant Add Mode
 * ( 28): DMAC (Integer Multiply-Accumulate)
 * ( 29): Op64 RiMOV
+* ( 30): MULQ (64-bit MUL and DIV/MOD instructions)
+* ( 31): FDIV (Adds FDIV and FSQRT)
 
 Index 31:
 * Hardware Random Number
 * Gives a random number generated internally by the CPU.
+** Note that this RNG is fully dynamic rather than sequential.
+** This RNG is meant to approximate a non-deterministic entropy source.
 
 
 === CSELT ===
@@ -559,10 +640,10 @@ Select between Rm or Ro based on the value of SR.T, storing the result in Rn.
 If SR.T is set, the value from Rm is used, otherwise the value from Ro is used.
 
 
-=== DIV0 (DIV) ===
+=== DIV0 (DIV, Drop) ===
 
-* 30D0      ? DIV0
-* F000_30D0 ? DIV0
+* 30D0      / DIV0
+* F000_30D0 / DIV0
 
 Initializes state for unsigned division.
 
@@ -570,10 +651,10 @@ Initializes state for unsigned division.
  SR.T <= 0
 
 
-=== DIV1 (DIV) ===
+=== DIV1 (DIV, Drop) ===
 
-* 30E0      ? DIV1
-* F000_30E0 ? DIV1
+* 30E0      / DIV1
+* F000_30E0 / DIV1
 
 Perform a division step, with SR.S and SR.T holding internal state.
 
@@ -592,6 +673,25 @@ Perform a division step, with SR.S and SR.T holding internal state.
  SR.S = q2;
  SR.T = t2;
  
+ 
+=== DIVx.Q (3R) ===
+
+* F0nm_6go4 DIVS.Q	Rm, Ro, Rn	//(MULQ) 64-bit Signed Divide
+* F0nm_6Go4 DIVU.Q	Rm, Ro, Rn	//(MULQ) 64-bit Unsigned Divide
+* F0nm_7go4 DIVS.L	Rm, Ro, Rn	//(MULQ) 32-bit Signed Divide
+* F0nm_7Go4 DIVU.L	Rm, Ro, Rn	//(MULQ) 32-bit Unsigned Divide
+
+Perform an integer division.
+Divides Rm by Ro and stores the result in Rn.
+
+The Q form performs a 64-bit division, whereas the L form performs a 32-bit division.
+
+Values for 32-bit divide will be required to be in-range, the result of a division with out-of-range values is undefined.
+
+This instruction will be part of the MULQ extension.
+
+This operation only exists in Lane 1.
+
 
 === EXTS.B ===
 
@@ -706,11 +806,23 @@ Alternately
 TSTT will perform a logical AND, and Branch if the result is Zero.
 TSTF will perform a logical AND, and Branch if the result is Not Zero.
 
+These will also be exposed under alternate names:
+* BREQ / BREQ.L / BREQ.Q
+* BRNE / BRNE.L / BRNE.Q
+* BRGT / BRGT.L / BRGT.Q
+* BRLE / BRLE.L / BRLE.Q
+* BRLT / BRLT.L / BRLT.Q
+* BRGE / BRGE.L / BRGE.Q
+
 
 === JCMPZxx ===
 
 * F2n6_Dfjj  JCMPZ{Q}xx		Rn, Disp8s	//(JCMP)
 * F2n7_Dfjj  JCMPZ{Q}xx		Rn, Disp8s	//(JCMP)
+
+* F2n6_Dfjj  BRxx.{L/Q}		Rn, Disp8s	//(JCMP)
+* F2n7_Dfjj  BRxx.{L/Q}		Rn, Disp8s	//(JCMP)
+
 
 Compare (Rn op 0) and branch based on the result.
 
@@ -807,50 +919,58 @@ A key encoded on one machine will not necessarily be valid on a different machin
 Encoded keys should not be placed in memory which is readable from user-mode, as this increases the likelihood of code being able to break the encoding and forge its own keys.
 
 
-=== LEA.B ===
+=== LEA.x ===
 
 * 4Cnm       LEA.B		(Rm, DLR), Rn
+* 4Dnm       LEA.W		(Rm, DLR), Rn
+* 4Enm       LEA.L		(Rm, DLR), Rn
+* 4Fnm       LEA.Q		(Rm, DLR), Rn
+
+* F0nm_0Go0  LEA.B		(Rm, Disp5u), Rn
+* F0nm_0Go1  LEA.W		(Rm, Disp5u), Rn
+* F0nm_0Go2  LEA.L		(Rm, Disp5u), Rn
+* F0nm_0Go3  LEA.Q		(Rm, Disp5u), Rn
+
 * F0nm_0Go4  LEA.B		(Rm, Ro), Rn
+* F0nm_0Go5  LEA.W		(Rm, Ro), Rn
+* F0nm_0Go6  LEA.L		(Rm, Ro), Rn
+* F0nm_0Go7  LEA.Q		(Rm, Ro), Rn
+
 * F1nm_0Gdd  LEA.B		(Rm, disp9u), Rn
+* F1nm_1Gdd  LEA.W		(Rm, disp9u), Rn
+* F1nm_2Gdd  LEA.L		(Rm, disp9u), Rn
+* F1nm_3Gdd  LEA.Q		(Rm, disp9u), Rn
+
 
 Load the effective address of the Base register added to the displacement and store the result into the destination register.
 
-This will use a scale factor of 1.
-
-Note that the effective precision of LEA will be relative to the size of the address space. The effective precision of a LEA may be smaller than 64 bits.
+This will use a scale factor equivalent to the size element type.
 
 
-=== LEA.L ===
+Note that the effective precision of LEA will be relative to the size of the address space. In a 32-bit address space, it will only update the low 32 bits, and in a 48-bit address space will adjust the low 48 bits.
 
-* 4Enm       LEA.L	(Rm, DLR), Rn
-* F0nm_0Go6  LEA.L	(Rm, Ro), Rn
-* F1nm_2Gdd  LEA.L	(Rm, disp9u), Rn
-
-Load the effective address of the Base register added to the scaled displacement and store the result into the destination register.
-
-This will use a scale factor of 4.
+The basic form of the LEA.x instruction will zero the tag bits.
+In a 32 bit address space, the high 32 bits of the result will be zeroed.
 
 
-=== LEA.Q ===
+=== LEAT.x ===
 
-* 4Fnm       LEA.Q	(Rm, DLR), Rn
-* F0nm_0Go7  LEA.Q	(Rm, Ro), Rn
-* F1nm_3Gdd  LEA.Q	(Rm, disp9u), Rn
+** F0nm_4Go0  LEAT.B		(Rm, Disp5), Rn		//(TTAG)
+** F0nm_4Go1  LEAT.W		(Rm, Disp5), Rn		//(TTAG)
+** F0nm_4Go2  LEAT.L		(Rm, Disp5), Rn		//(TTAG)
+** F0nm_4Go3  LEAT.Q		(Rm, Disp5), Rn		//(TTAG)
+** F0nm_4Go4  LEAT.B		(Rm, Ro), Rn		//(TTAG)
+** F0nm_4Go5  LEAT.W		(Rm, Ro), Rn		//(TTAG)
+** F0nm_4Go6  LEAT.L		(Rm, Ro), Rn		//(TTAG)
+** F0nm_4Go7  LEAT.Q		(Rm, Ro), Rn		//(TTAG)
 
-Load the effective address of the Base register added to the scaled displacement and store the result into the destination register.
+The LEAT.x instruction will have similar behavior to a normal LEA.
 
-This will use a scale factor of 8.
+The primary difference, howerver, will be that LEAT will also adjust the tag bits for bounds-checked pointers.
 
+If given a pointer with an unhandled tag type, or if the pointer goes outside the representable range for the bounds, then the tag bits will be zeroed.
 
-=== LEA.W ===
-
-* 4Dnm       LEA.W	(Rm, DLR), Rn
-* F0nm_0Go5  LEA.W	(Rm, Ro), Rn
-* F1nm_1Gdd  LEA.W	(Rm, disp9u), Rn
-
-Load the effective address of the Base register added to the scaled displacement and store the result into the destination register.
-
-This will use a scale factor of 2.
+These instructions will be part of the TTAG extension.
 
 
 === LDIN / LDIZ ===
@@ -940,6 +1060,114 @@ In a Jumbo64 form, the 33-bit immediate will be interpreted as a 25 bit immediat
 
 This operation may be limited to Lane 1.
 
+=== LDOP/x (RiMOV+LdOp) ===
+
+* FFw0_Uvii-F0nm_0giZ  LDOP/x.x	Rn, (Rm, Disp17s)			//(RiMOV+LdOp)
+* FFw0_Uvii-F0nm_0goZ  LDOP/x.x	Rn, (Rm, Ro, Disp11u)		//(RiMOV+LdOp)
+* FFw0_UVii-F0nm_0goZ  LDOP/x.x	Rn, (Rm, Ro*Sc, Disp9u)		//(RiMOV+LdOp)
+* FFw0_Uvii-F0nm_0giZ  LDOP/x.x	(Rm, Disp17s), Rn			//(RiMOV+LdOp)
+* FFw0_Uvii-F0nm_0goZ  LDOP/x.x	(Rm, Ro, Disp11u), Rn		//(RiMOV+LdOp)
+* FFw0_UVii-F0nm_0goZ  LDOP/x.x	(Rm, Ro*Sc, Disp9u), Rn		//(RiMOV+LdOp)
+
+* FFw0_Uvii-F0nm_0giZ  LDOP/x.x	Imm6u, (Rm, Disp17s)		//(RiMOV+LdOp)
+* FFw0_Uvii-F0nm_0goZ  LDOP/x.x	Imm6u, (Rm, Ro, Disp11u)	//(RiMOV+LdOp)
+* FFw0_UVii-F0nm_0goZ  LDOP/x.x	Imm6u, (Rm, Ro*Sc, Disp9u)	//(RiMOV+LdOp)
+
+LdOp will be an extension of RiMOV which adds the ability to encode LoadOp and StoreOp instructions. These will follow the same basic encoding as RiMOV.
+
+LoadOp will combine a Memory Load with an ALU operation, with the result going into Rn. StoreOp will perform an ALU operation against a value in memory, with the result remaining in memory.
+
+The Z field will follow the pattern:
+* 0..3: StoreOp (Rm, Disp)
+* 4..7: StoreOp (Rm, Ro, Disp)
+* 8..B: LoadOp (Rm, Disp)
+* C..F: LoadOp (Rm, Ro, Disp)
+
+If U is not 0, then these will encode an LDOP instruction.
+* U (LoadOp/StoreOp):
+** 0=MOV, 1=XCHG, 2=ADD, 3=SUB
+** 4=RSUB, 5=AND, 6=OR, 7=XOR
+* U (StoreOp Only):
+** 8=MOV(Imm6u), 9=MOV(Imm6n), A=ADD(Imm6u), B=SUB(Imm6u)
+** C=RSUB(Imm6u), D=AND(Imm6u), E=OR(Imm6u), F=XOR(Imm6u)
+
+
+=== LDTEX (LDTEX) ===
+
+* F0nm_0GdB				LDTEX	(Rm, Ro), Rn				//(LDTEX)
+* FFw0_0vii-F0nm_0GoB	LDTEX	(Rm, Ro, Disp11u), Rn		//(LDTEX+RiMOV)
+* FFw0_0Vii-F0nm_0GoB	LDTEX	(Rm, Ro*Sc, Disp9u), Rn		//(LDTEX+RiMOV)
+
+Load from Texture.
+
+The Rm gives the base address and format of the texture.
+
+Unlike normal Load/Store instructions, Rm will require a 64-bit alignment.
+* Note that alignment will still be required even with 16 or 32-bit texels.
+
+The Ro field gives the ST coords, as a pair of 16.16 fixed-point values.
+The ST coordinate values will be interpreted as a texel coordinate.
+
+The result texel will be unpacked into RGBA64 form (4x Int16).
+
+The Rm field will be interpreted as:
+* (47: 0): Texture Base Address
+* (51:48): Texture X Size
+* (56:52): Texture Combined Size (X+Y)
+* (59:57): Block Mode
+* (63:60): Pointer Tag
+
+Texture X Size:
+* 0: Interpret texture as Morton Order
+** This will interleave the S and T bits, using this as the index.
+* 1..12: X Stride of 2 .. 4096 pixels.
+** Y will be shifted left by this many bits, with X in the low bits.
+** Note that the low 2-bits of S and T will be cut off for block textures.
+
+Texture Combined Size:
+* Interpreted as the log2 of a bit-mask for the texture index (in texels).
+* Note that the mask effectively discards the low 4 bits for block coordinates.
+** The complete mask would be applicable for RGBA textures.
+** However, LDTEX is not required to mask the low 4 bits of the coordinate.
+
+Block Mode:
+* 000: UTX2
+* 001: RGBA64 / RGBA64F
+* 010: UTX3 (LDR)
+* 011: UTX3 (HDR)
+* 100: RGB15F / RGB4_E4 (?)
+* 101: RGB555A
+* 110: RGBA8 / RGBA32
+* 111: RGBA32_FP8U
+
+If a displacement is used, it will be interpreted as additional parameters:
+* Disp(2:0): Pixel Selector
+** 000: Truncare (Default)
+** 001: Round Nearest
+** 010: Reserved
+** 011: Reserved
+** 100: Round S and T downward (Truncate)
+** 101: Round S upward, T downward
+** 110: Round S downward, T upward
+** 111: Round S and T upward
+
+
+For UTX2, See [BLKUTX2 (RGB)]
+
+For RGB555A, See [RGB Pack/Unpack]
+
+RGB555A:
+* 0rrrrrgggggbbbbb, Opaque
+* 1rrrraggggabbbba, Translucent (3 bit Alpha)
+
+
+RGB4_E4:
+* (15:12): Exponent
+* (11: 8): R
+* ( 7: 4): G
+* ( 3: 0): B
+* This is a joint exponent format with denormal components.
+
 
 === MACx.L ===
 
@@ -978,6 +1206,21 @@ Multiply Accumulate.
 The MACS and MACU instructions will do a multiply-accumulate with a 32-bit result being sign or zero extended to 64 bits.
 
 The DMACS and DMACU instructions will multiply two 32-bit quantities and accumulate using a 64-bit result.
+
+
+=== MODx.Q (3R) ===
+
+* F0nm_6go5  MODS.Q	Rm, Ro, Rn		//(MULQ) 64-bit Signed Modulo
+* F0nm_6Go5  MODU.Q	Rm, Ro, Rn		//(MULQ) 64-bit Unsigned Modulo
+* F0nm_7go5  MODS.L	Rm, Ro, Rn		//(MULQ) 32-bit Signed Modulo
+* F0nm_7Go5  MODU.L	Rm, Ro, Rn		//(MULQ) 32-bit Unsigned Modulo
+
+Perform an integer modulo.
+Find the modulo of dividing Rm by Ro and stores the result in Rn.
+
+This instruction will be part of the MULQ extension.
+
+This operation only exists in Lane 1.
 
 
 === MOV ===
@@ -1036,10 +1279,37 @@ Load or store a Byte to/from memory.
 The byte is sign extended to the size of the register.
 
 
+The behavior of the address for MOV.x will depend on the address space size.
+In a 32 bit address mode, the high 32 bits of the address will be ignored (treated as if they were always zero).
+
+In both 32 and 48 bit modes, the high 16 bits for Load/Store operations will be ignoed by default (with a partial exception for an optional extended 60-bit addressing mode).
+
+In targets with a 96-bit virtual address space, GBH will be used for the high order bits of the virtual address when using these instruction forms.
+
+
+Note that for Load/Store, R0 and R1 will be special as Base and Index registers.
+
+For Displacement Forms:
+* (R0, Disp) => (PC, Disp)
+* (R1, Disp) => (GBR, Disp)
+
+For Indexed Forms with R0 or R1:
+* (R0, R0) => (PC, DLR)
+* (R0, R1) => (DLR)
+* (R1, R0) => (GBR, DLR)
+* (R1, R1) => (TBR, DLR)
+
+For other Indexed forms:
+* (R0, Ri) => (PC, Ri)
+* (R1, Ri) => (GBR, Ri)
+* (Rm, R1) => (Rm, R0)		//Unscaled
+* (Rm, R1) => (Rm, R0)		//Unscaled
+
+
 === MOV.C ===
 
-* F0nm_4go3  MOV.C		Cn, (Rm, Ro)
-* F0nm_4goB  MOV.C		(Rm, Ro), Cn
+* F0nm_4go5  MOV.C		Cn, (Rm, Ro)
+* F0nm_4goD  MOV.C		(Rm, Ro), Cn
 * F1nm_5gdd  MOV.C		Cn, (Rm, disp9u)
 * F1nm_7gdd  MOV.C		(Rm, disp9u), Cn
 
@@ -1053,6 +1323,8 @@ The byte is sign extended to the size of the register.
 
 Load or store a Control Register to/from memory.
 The behavior of this operation will be similar to a MOV.Q, just applying to control registers.
+
+See MOV.B for general Load/Store semantics.
 
 
 === MOV.L ===
@@ -1070,6 +1342,9 @@ The behavior of this operation will be similar to a MOV.Q, just applying to cont
 * F1nm_2gdd  MOV.L		Rn, (Rm, disp9u)
 * F1nm_Agdd  MOV.L		(Rm, disp9u), Rn
 
+* F2n8_Dhjj  MOV.L		Rn, (GBR, Disp10u*4)
+* F2nA_Dhjj  MOV.L		(GBR, Disp10u*4), Rn
+
 * FEdd_dddd-F1nm_2gdd  MOV.L	Rn, (Rm, disp33s)			//(Jumbo)
 * FEdd_dddd-F1nm_Agdd  MOV.L	(Rm, disp33s), Rn			//(Jumbo)
 
@@ -1084,9 +1359,7 @@ The behavior of this operation will be similar to a MOV.Q, just applying to cont
 
 Load or store a DWord to/from memory.
 
-Thought: This is a stupid number of MOV.L forms, it may be relevant to prune some of them.
-
-For example, F0-28 and F1-2 could both achieve a similar purpose, so don't need to both exist in the case of SP. The Disp9 cases don't save much on average vs disp17s when F0-28 exists, but save a bit more if it does not exist.
+See MOV.B for general Load/Store semantics.
 
 
 === MOV.Q ===
@@ -1104,6 +1377,9 @@ For example, F0-28 and F1-2 could both achieve a similar purpose, so don't need 
 * F1nm_3gdd  MOV.Q		Rn, (Rm, disp9u)
 * F1nm_Bgdd  MOV.Q		(Rm, disp9u), Rn
 
+* F2n9_Dhjj  MOV.Q		Rn, (GBR, Disp10u*8)
+* F2nB_Dhjj  MOV.Q		(GBR, Disp10u*8), Rn
+
 * FEdd_dddd-F1nm_3gdd  MOV.Q	Rn, (Rm, disp33s)			//(Jumbo)
 * FEdd_dddd-F1nm_Bgdd  MOV.Q	(Rm, disp33s), Rn			//(Jumbo)
 
@@ -1117,6 +1393,8 @@ For example, F0-28 and F1-2 could both achieve a similar purpose, so don't need 
 * FFw0_0Vii-F0nm_0goF  MOV.Q	(Rm, Ro*Sc, Disp9u), Rn		//(RiMOV)
 
 Load or store a QWord to/from memory.
+
+See MOV.B for general Load/Store semantics.
 
 
 === MOV.W ===
@@ -1145,6 +1423,8 @@ Load or store a QWord to/from memory.
 Load or store a Word to/from memory.
 The Word value is sign extended to the size of the register.
 
+See MOV.B for general Load/Store semantics.
+
 
 === MOVU.B ===
 
@@ -1162,6 +1442,8 @@ The Word value is sign extended to the size of the register.
 Load or store a Byte to/from memory.
 The byte is zero extended to the size of the register.
 
+See MOV.B for general Load/Store semantics.
+
 
 === MOVU.L ===
 
@@ -1172,6 +1454,8 @@ The byte is zero extended to the size of the register.
 * F0nm_0GoE  MOVU.L	(Rm, Ro), Rn
 * F1nm_AGdd  MOVU.L	(Rm, disp9u), Rn
 
+* F2nA_DHjj  MOVU.L	(GBR, Disp10u*4), Rn
+
 * FEdd_dddd-F1nm_AGdd  MOVU.L	(Rm, disp33s), Rn			//(Jumbo)
 
 * FFw0_0vii-F0nm_0GiA  MOVU.L	(Rm, Disp17s), Rn			//(RiMOV)
@@ -1181,6 +1465,8 @@ The byte is zero extended to the size of the register.
 
 Load or store a DWord to/from memory.
 The byte is zero extended to the size of the register.
+
+See MOV.B for general Load/Store semantics.
 
 
 === MOVU.W ===
@@ -1200,6 +1486,8 @@ The byte is zero extended to the size of the register.
 Load or store a Word to/from memory.
 The word is zero extended to the size of the register.
 
+See MOV.B for general Load/Store semantics.
+
 
 === MOV.X (MOVX2) ===
 
@@ -1211,6 +1499,9 @@ The word is zero extended to the size of the register.
 * F0nm_4eoC  MOV.X		(Rm, Ro), Rn
 * F1nm_5Gdd  MOV.X		Rn, (Rm, disp9u)
 * F1nm_7Gdd  MOV.X		(Rm, disp9u), Rn
+
+* F2n9_DHjj  MOV.X		Xn, (GBR, Disp10u*8)
+* F2nB_DHjj  MOV.X		(GBR, Disp10u*8), Xn
 
 * FEdd_dddd-F1nm_5gdd  MOV.X	Rn, (Rm, disp33s)			//(Jumbo)
 * FEdd_dddd-F1nm_7gdd  MOV.X	(Rm, disp33s), Rn			//(Jumbo)
@@ -1230,6 +1521,8 @@ Note that MOV.X will scale the index by 8, rather than by 16. In this sense, it 
 As with other MOV.x ops, encodings using PC or GBR as a base will use a byte scale, however, the destination is still required to be aligned.
 
 The results of trying to load or store using a misaligned address are undefined.
+
+See MOV.B for general Load/Store semantics.
 
 
 === MOVTT (TTAG) ===
@@ -1253,6 +1546,15 @@ With the 3RI form, all other bits are copied unchanged from Rm.
 XMOVTT will load the 32-bit immediate into the high 16 bits of each target register, with the low half into the low register and the high half into the high register. The remaining 96 bits are kept unchanged.
 
 
+=== MOVZT (TTAG) ===
+
+* F0nm_1gA8 MOVZT		Rm, Rn			//MOV, Zero Tag
+* F0nm_1GA8 XMOVZT		Xm, Xn			//XMOV, Zero Tag
+
+Move value from Rm to Rn, but zero the tag bits (63:48).
+The XMOVZT will zero (63:48) in both registers in the pair.
+
+
 === MULx (3R) ===
 
 * 5Anm       MULS	Rm, DLR, Rn
@@ -1263,6 +1565,30 @@ XMOVTT will load the 32-bit immediate into the high 16 bits of each target regis
 
 Performs a narrow multiply (32 bit).
 Only the low 32 bits are used from the input registers, and the resulting value is 32-bit sign or zero extended.
+
+This operation only exists in Lane 1.
+
+
+=== MULx.Q (3R) ===
+
+* F0nm_1Go2  MULS.Q		Rm, Ro, Rn			//(MULQ) Signed Multiply
+* F0nm_1Go3  MULU.Q		Rm, Ro, Rn			//(MULQ) Unsigned Multiply
+
+Perform a 64-bit multiply, either signed or unsigned.
+
+This instruction will be part of the MULQ extension.
+
+This operation only exists in Lane 1.
+
+
+=== MULHx.x (3R) ===
+
+* F0nm_3go4  MULHS.Q	Rm, Ro, Rn		//(MULQ) MUL, High Results Signed
+* F0nm_3go5  MULHU.Q	Rm, Ro, Rn		//(MULQ) MUL, High Results Unsigned
+
+Perform a 64-bit multiply, keeping the high-order results (bits 127:64 of a widening multiply).
+
+This instruction will be part of the MULQ extension.
 
 This operation only exists in Lane 1.
 
@@ -1280,6 +1606,18 @@ These produce widening multiplies of a given input size.
 The values in Rm and Ro are multiplied, and the result is stored in Rn.
 
 The WORD multiplies will exist in all lanes.
+
+
+=== MULx.X (2R) ===
+
+* F0nm_1G48  MULU.X		Xm, Xn				//(MULX) Xn=Xn*Xm
+* F0nm_1G58  MULHU.X	Xm, Xn				//(MULX) Xn=(Xn*Xm)>>128
+
+
+Multiply two 128 bit values, producing a 128-bit result.
+* MULU.X will produce a result containing the low-order bits.
+* MULHU.X will produce a result containing the high-order bits.
+
 
 
 === NEG ===
@@ -1377,9 +1715,10 @@ Then this will produce as output:
 
 === ROTCL ===
 
-* F036_3en0  ROTCL	Rn
+* F036_3gn0  ROTCL.L	Rn
+* F036_3Gn0  ROTCL.Q	Rn
 
-Rn'=(Rn SHL 1)|SR.T; SR.T=Rn.31
+Rn'=(Rn SHL 1)|SR.T; SR.T=MSB
 
 Rotate the value in Rn left by 1 bit, pulling SR.T into the LSB, and putting the shifted out bit into SR.T.
 
@@ -1388,7 +1727,8 @@ This operation is only valid in Lane 1.
 
 === ROTCR ===
 
-* F037_3en0  ROTCR	Rn
+* F037_3gn0  ROTCR.L	Rn
+* F037_3Gn0  ROTCR.Q	Rn
 
 Rotate the value in Rn right by 1 bit, pulling SR.T into the MSB, and putting the shifted out bit into SR.T.
 
@@ -1718,6 +2058,19 @@ These operations will only work for direct-mapped caches.
 The SNIPExx instructions will generate a NULL result if SNIPExx is not valid (such as due to using an associative cache). In this case, an INVDC or INVIC cache-flush process will be required instead.
 
 
+=== SRTPROP (?) ===
+
+* F06C_3en0  SRTPROP	Imm5u
+
+Perform an operation between SR.T and U0..U7.
+* (4:2): Bit Index
+* (1:0): Op
+** 00: U(x) = SR.T
+** 01: SR.T = U(x)
+** 10: SR.T = SR.T & U(x)
+** 11: SR.T = SR.T | U(x)
+
+
 === SRTTWID (?) ===
 
 * 36nB       SRTTWID	Imm4
@@ -1879,10 +2232,24 @@ For the 2RI form, if W.m is Set, SR.S is updated and SR.T is unchanged.
 The values of the other bits are unchanged by this operation.
 
 
+=== VSKx ===
+
+* F0nm_1g68 VSKG		Rm, Rn				//Canary Generate
+* F0nm_1g78 VSKC		Rm, Rn				//Canary Check
+
+These instructions will Generate or Check a Canary value.
+The Generate operation will transform a reference value into an internal form via combining it with a randomized number. The contents of the generated number will be implementation defined.
+
+The Check operation will verify that the values match, and will raise a Canary Check exception if the values don't match. The reference value supplied to the check will be required to be the same as that supplied to the generate instruction.
+
+The Rm value will supply a reference value (magic number), with Rn holding the Canary value.
+
+
 === WEXMD (WEX) ===
 
-* 36n9  WEXMD	Imm4 //( 0..15)
-* 3En9  WEXMD	Imm4 //(16..31)
+* 36n9       WEXMD	Imm4 //( 0..15)
+* 3En9       WEXMD	Imm4 //(16..31)
+* F069_3en0  WEXMD	Imm5u
 
 Sets the Active WEX Profile.
 This instruction is No-Op if the core does not support WEX.
@@ -1890,6 +2257,10 @@ This instruction is No-Op if the core does not support WEX.
 This instruction will enable or disable WEX based on whether or not the given profile ID is supported by the core. This will be achieved by updating the value for SR.WXE based on the profile ID given as an immediate.
 
 If WEX is disabled, any WEX sequences encountered will be treated as if they were scalar instructions.
+
+
+If the mode is 31 (Supervisor Mode Only), WEX will be disabled and the Canary Seed will be randomized. Otherwise, behavior is NOP or undefined.
+Note that any Canary values generated before executing this instruction will become invalid.
 
 
 === XMOV.x (XMOV, Possible) ===
@@ -2007,13 +2378,18 @@ MOVLHD will select the low bits from Rm, and the high bits from Ro.
 * F0nm_2go0  PADD.W		Rm, Ro, Rn		//(GSV) Packed ADD Word
 * F0nm_2Go0  PADD.L		Rm, Ro, Rn		//(GSV) Packed ADD DWord
 * F0nm_2go5  PADD.F		Rm, Ro, Rn		//(GSVF) Packed FADD (2x Float)
-* F0nm_2Go5  PADDX.F	Rm, Ro, Rn		//(GSVFX) Packed FADD (4x Float)
+* F0nm_2Go5  PADDX.F	Xm, Xo, Xn		//(GSVFX) Packed FADD (4x Float)
 * F0nm_2goD  PADD.H 	Rm, Ro, Rn		//(GSVF) Packed FADD (4x Half)
 * F0nm_2GoD  PADDX.D	Xm, Xo, Xn		//(GSVFX) Packed FADD (2x Double)
+* FFw0_00ii_F0nm_2go5  PADD.X		Rm, Ro, Rn, Imm8		//(GSVFX)
+* FFw0_00ii_F0nm_2Go5  PADDX.X		Xm, Xo, Xn, Imm8		//(GSVFX)
 
 Packed ADD, but in 3-register form.
 PADDX.x will operate on a 128-bit vector.
 
+The Op64 encoding will add a Rounding Mode.
+* The Single Precision rounding modes will be special.
+** This will encode a request to go faster at the cost of precision.
 
 
 === PCMPx.x (GSV) ===
@@ -2053,8 +2429,8 @@ PCSELT.W will select each Word element from Rm or Rn depending on the correspond
 
 === PDOTT.x (GSVF, Possible) ===
 
-*** F0ni_1g9A  PDOTT.H		Imm5u, Rn	//(GSVF? Predict Dot Predicate)
-*** F0ni_1G9A  PDOTT.F		Imm5u, Rn	//(GSVF? Predict Dot Predicate)
+* F0ni_1g9A  PDOTT.H		Imm5u, Rn	//(GSVF? Predict Dot Predicate)
+* F0ni_1G9A  PDOTT.F		Imm5u, Rn	//(GSVF? Predict Dot Predicate)
 
 Make a prediction about a Dot Vector.
 These predictions will be fairly loose in terms of accuracy requirements.
@@ -2126,12 +2502,46 @@ The Unpacking conversion will pad the low-order bits with zeroes.
 The Packing conversion will truncate the low order bits.
 
 Formats here:
-* RGB32SF: 4x FP8S (S.E4.F3), 32 bits
+* RGB32SF: 4x FP8S (E4.F3.S), 32 bits
 * RGB32UF: 4x FP8U (E4.F4), 32 bits
 * RGB64F: 4x Binary16 (Packed Half), 64 bits
 
 The FP8S and FP8U formats will consist a microfloat with a bias of 7.
 * Includes Zero, does not include Inf or NaN.
+
+
+=== PLDCM30AH / PSTCM30AH (RGBF) ===
+
+* F0nm_1g9E  PLDCM30AH	Rm, Rn		//(RGBF) RGB30A Unpack to RGB64F
+* F0nm_1gBE  PSTCM30AH	Rm, Rn		//(RGBF) RGB30A Pack from RGB64F
+
+Pack or Unpack the RGB30A format.
+
+The RGB30A Format will consist of three 10 bit fields:
+* (31): Selects RGB/RGA
+* (30): Selects Unsigned and Signed
+* (29: 0): Depends on Selector
+
+If Bit(31) is 0:
+* (29:20): Red
+* (19:10): Green
+* ( 9: 0): Blue
+* Values are truncated Binary16
+** Unsigned, E5.F5
+** Signed, E5.F4.S
+* Alpha is decoded as 1.0 (3C00)
+
+If Bit(31) is 1:
+* (29:22): Alpha
+* (21:15): Red
+* (14: 7): Green
+* ( 6: 0): Blue
+** Unsigned is E4.F4 / E4.F3
+** Signed is E4.F3.S / E4.F2.S
+
+If Bit(30) is 0:
+* Values are Unsigned
+* Values are Signed
 
 
 === PMUL.F 3R (GSVF) ===
@@ -2140,10 +2550,19 @@ The FP8S and FP8U formats will consist a microfloat with a bias of 7.
 * F0nm_2Go7  PMULX.F	Xm, Xo, Xn			//(GSVFX) Packed FMUL (4x Float)
 * F0nm_2goF  PMUL.H		Rm, Ro, Rn			//(GSVF) Packed FMUL (4x Half)
 * F0nm_2GoF  PMULX.D	Xm, Xo, Xn			//(GSVFX) Packed FMUL (2x Double)
+* FFw0_00ii_F0nm_2go7  PMUL.X		Rm, Ro, Rn, Imm8
+* FFw0_00ii_F0nm_2Go7  PMULX.X		Xm, Xo, Xn, Imm8
+
 
 Floating point packed multiply.
+PMULX.x will operate on a 128-bit vector.
+
 These will multiply the vectors in Rm and Ro, storing the result in Rn.
 The vectors are available in 2x or 4x Single, 4x Half, or 2x Double.
+
+The Op64 encoding will add a Rounding Mode.
+* The Single Precision rounding modes will be special.
+** This will encode a request to go faster at the cost of precision.
 
 
 === PMULx.W 3R (GSV) ===
@@ -2227,6 +2646,8 @@ PSCHNE will update Rn and SR.T based on the first non-matching element.
 Elements may be either Packed Word or Packed Byte.
 Elements will be numbered starting from the low-order bits.
 
+For the Packed Byte operator, it will check up to 8 bytes.
+For the Packed Word operator, it will check up to 4 words.
 
 
 === RGB Pack/Unpack ===
@@ -2282,6 +2703,27 @@ Swap or Copy elements within a register.
 SWAP.x will exchange a the low element with another element, whereas SWCP.x will copy the low element into another element.
 
 Other than the first element, the others will be labeled as Low, Middle, and High. Low will correspond to the lower-order bits of the register, and High will correspond with the higher order bits.
+
+
+=== BLERP (RGBX) ===
+
+* F0nm_6go9            BLERP	Rm, Ro, Rn		//(RGBX) Linear Interpolate
+* FFw0_00pp_F0nm_6go9  BLERPx	Rm, Ro, Rp, Rn	//(RGBX) Linear Interpolate
+
+Linearly interpolate between two vectors.
+* The vectors will be interpreted as RGBA64 or Packed UInt16.
+* Rm and Ro will give the vectors to interpolate.
+* Rn (3R) or Rp (4R) will give the interpolated value.
+** The 3R form will use bits (15:0) as the interplator.
+** The 4R will use bits (7:6) of the pp field to select an interpolator:
+*** 00: Bits (15: 0) (BLERPS)
+*** 01: Bits (31:16) (BLERPSH)
+*** 10: Bits (47:32) (BLERPT)
+*** 11: Bits (63:48) (BLERPTH)
+
+The LERP of each component will be interpreted as:
+* ValRm*(~Interp) + ValRo*Interp
+* With both components treated as Unsigned.
 
 
 === BLKUAB (UAB) ===
@@ -2432,6 +2874,30 @@ With bit-selection, for each 2 bit pixel:
 Pixel ordering will be such that 0 refers to the pixel at the low order bit position, and 15 at the high order bit position. These operations will not care about the internal pixel ordering within the block (which may be either raster or morton).
 
 
+=== BLKUTX3 (RGBX) ===
+
+* F0nm_6Go8  BLKUTX3H	Xm, Ro, Rn			//(RGBX) Extract Pixel, UTX3 HDR
+* F0nm_6Go9  BLKUTX3L	Xm, Ro, Rn			//(RGBX) Extract Pixel, UTX3 LDR
+
+Extract a texel from UTX3.
+
+The UTX format will come in two sub-variants:
+** LDR, with RGBA32 endpoints.
+** HDR, with with FP8U endpoints in place of linear 8-bit values.
+
+Basic Format:
+* ( 31: 0): ColorA
+* ( 63:32): ColorB
+* ( 95:64): Selectors (RGB)
+* (127:96): Selectors (Alpha)
+
+Selectors for RGB and Alpha will be 4x4x2:
+* 00: ColorB
+* 01: 2/3*ColorB + 1/3*ColorA
+* 10: 1/3*ColorB + 2/3*ColorA
+* 11: ColorA
+
+
 == GFP Instructions (GPR FPU Ops, Optional) ==
 
 GFP will perform FPU operations with GPRs.
@@ -2496,6 +2962,8 @@ Get the absolute value of the double precision value in Rm and store the result 
 * F0nm_5go8            FADD		Rm, Ro, Rn
 * F0nm_5Go8            FADDX	Xm, Xo, Xn		//(GFPX)
 * F0nm_6goD            FADDG	Rm, Ro, Rn
+* F0nm_6GoD          ? FADD		Rm, Imm5fp, Rn		//(FpImm)
+* F2nE_DHjj          ? FADD		Imm10fp, Rn			//(FpImm) (E.q=1) FADD
 * FFw0_00ii_F0nm_5go8  FADD		Rm, Ro, Rn, Imm8
 * FFw0_00ii_F0nm_5Go8  FADDX	Xm, Xo, Xn, Imm8
 
@@ -2527,15 +2995,37 @@ Behavior of the Single Modes may depend on implementation:
 * May serve as a hint to use a faster but less precise FPU.
 
 
+The Imm5fp and Imm10fp encodings will be part of the FpImm extension.
+
+In the Imm5fp case, the value will represent an E3.F2 microfloat.
+These will be decoded as-if they were first expanded to Binary16 as:
+* 000xx: 3000, 3100, 3200, 3300 ( 0.125,  0.156,  0.188,  0.219)
+* 001xx: 3400, 3500, 3600, 3700 ( 0.250,  0.313,  0.375,  0.438)
+* 010xx: 3800, 3900, 3A00, 3B00 ( 0.500,  0.625,  0.750,  0.875)
+* 011xx: 3C00, 3D00, 3E00, 3F00 ( 1.000,  1.250,  1.500,  1.750)
+* 100xx: 4000, 4100, 4200, 4300 ( 2.000,  2.500,  3.000,  3.500)
+* 101xx: 4400, 4500, 4600, 4700 ( 4.000,  5.000,  6.000,  7.000)
+* 110xx: 4800, 4900, 4A00, 4B00 ( 8.000, 10.000, 12.000, 14.000)
+* 111xx: 4C00, 4D00, 4E00, 4F00 (16.000, 20.000, 24.000, 28.000)
+
+The Imm10fp case will be be encoded as (S.E5.F4).
+This is effectively a truncated form of Binary16, and may be converted to the Binary16 format by adding 6 zero bits onto the bottom.
+
+In both the Imm5fp and Imm10fp cases, the value will be decoded as-if it were first converted to Binary16 and then converted to Binary64 using similar behavior as the FLDCH instruction.
+
+
 === FCMPEQ (GFP) ===
 
 * 64nm       FCMPEQ		Rm, Rn			//(GFP) FCMPEQ
 * F0nm_1gAD  FCMPEQ		Rm, Rn			//SR.T=(Rn EQ Rm)
 * F0nm_1GAD  FCMPXEQ	Rm, Rn			//SR.T=(Rn EQ Rm)
+* F2nC_Dhjj ? FCMPEQ	Imm10fp, Rn		//(FpImm) (E.q=0) Rn==Imm
 
 Compare the double precision values in Rm and Rn for equality, setting SR.T if both values are equal, otherwise clearing SR.T.
 
 If either value encodes a NaN, SR.T will be cleared.
+
+For Imm10fp, see FADD.
 
 
 === FCMPGT (GFP) ===
@@ -2543,10 +3033,13 @@ If either value encodes a NaN, SR.T will be cleared.
 * 65nm       FCMPGT		Rm, Rn			//(GFP) FCMPGT
 * F0nm_1gBD  FCMPGT		Rm, Rn			//SR.T=(Rn GT Rm)
 * F0nm_1GBD  FCMPXGT	Rm, Rn			//SR.T=(Rn GT Rm)
+* F2nE_Dhjj ? FCMPGT	Imm10fp, Rn		//(FpImm) (E.q=0) FCMPGT
 
 Compare if the double precision value in Rn is greated than the value in Rm, setting SR.T if this is the case, and clearing otherwise.
 
 If either value is NaN, the resulting state of SR.T is undefined.
+
+For Imm10fp, see FADD.
 
 
 === FCONV (GFPX) ===
@@ -2585,6 +3078,47 @@ Types:
 * 1101: UInt32
 * 1110: UInt64
 * 1111: -
+
+
+=== PCVTxx (GSVF) ===
+
+* F0nm_1g0F  PCVTSB2HL	Rm, Rn		//(GSVF) Packed SB to FP16 (Low32)
+* F0nm_1G0F  PCVTUB2HL	Rm, Rn		//(GSVF) Packed UB to FP16
+* F0nm_1g1F  PCVTSB2HH	Rm, Rn		//(GSVF) Packed SB to FP16 (High32)
+* F0nm_1G1F  PCVTUB2HH	Rm, Rn		//(GSVF) Packed UB to FP16
+* F0nm_1g2F  PCVTSW2FL	Rm, Rn		//(GSVF) Packed SW to FP32 (Low32)
+* F0nm_1G2F  PCVTUW2FL	Rm, Rn		//(GSVF) Packed UW to FP32
+* F0nm_1g3F  PCVTSW2FH	Rm, Rn		//(GSVF) Packed SW to FP32 (High32)
+* F0nm_1G3F  PCVTUW2FH	Rm, Rn		//(GSVF) Packed UW to FP32
+
+* F0nm_1g4F  PCVTH2SB	Rm, Rn		//(GSVF) Packed FP16 to SB (4x)
+* F0nm_1G4F  PCVTH2UB	Rm, Rn		//(GSVF) Packed FP16 to UB (4x)
+* F0nm_1g5F  PCVTSW2H	Rm, Rn		//(GSVF) Packed SW to FP16 (4x)
+* F0nm_1G5F  PCVTUW2H	Rm, Rn		//(GSVF) Packed UW to FP16 (4x)
+* F0nm_1g6F  PCVTF2SW	Rm, Rn		//(GSVF) Packed FP32 to SW (2x)
+* F0nm_1G6F  PCVTF2UW	Rm, Rn		//(GSVF) Packed FP32 to UW (2x)
+* F0nm_1g7F  PCVTH2SW	Rm, Rn		//(GSVF) Packed FP16 to SW (4x)
+* F0nm_1G7F  PCVTH2UW	Rm, Rn		//(GSVF) Packed FP16 to UW (4x)
+
+Perform packed conversion between floating point and integer types.
+
+Note that these operations will perform a slightly atypical conversion in that they will map the converted value between 1.0000 and 1.9999 for unsigned and 2.0000 and 3.9999 for signed. One may add a bias of 1.0 or 3.0 to get the value back into unit range.
+
+
+
+=== FDIVx (GFP, FDIV) ===
+
+* F0nm_6go6 FDIV		Rm, Ro, Rn			//(FDIV) FDIV
+* F0nm_6Go6 FDIVX		Rm, Ro, Rn			//(FDIV+GFPX)
+* F0nm_6go7 FDIVA		Rm, Ro, Rn			//(FDIV) FDIV (Approx)
+* F0nm_6Go7 FDIVXA		Rm, Ro, Rn			//(FDIV+GFPX) (Approx)
+
+Perform a Floating-Point Divide.
+Divides Rm by Ro and store the result in Rn.
+
+The FDIVA and FDIVXA will perform a fast approximation without waiting for the result to converge on the correct answer.
+
+This instruction will be part of the FDIV extension.
 
 
 === FLDCx (GFP) ===
@@ -2645,6 +3179,8 @@ FMACX will operate instead on a LongDouble value (partial precision).
 * F0nm_5goA            FMUL		Rm, Ro, Rn		//(GFP) FMUL
 * F0nm_5GoA            FMULX	Xm, Xo, Xn		//(GFPX) FMUL
 * F0nm_6goF            FMULG	Rm, Ro, Rn		//(GFP) FMUL
+* F0nm_6GoF          ? FMUL		Rm, Imm5fp, Rn	//(FpImm)
+* F2nF_DHjj          ? FMUL		Imm10fp, Rn		//(FpImm) (E.q=1) FMUL
 * FFw0_00ii_F0nm_5goA  FMUL		Rm, Ro, Rn, Imm8
 * FFw0_00ii_F0nm_5GoA  FMULX	Xm, Xo, Xn, Imm8
 
@@ -2655,6 +3191,8 @@ FMULX will operate instead on a LongDouble value.
 The basic forms of FMUL will be fixed at Round-Nearest.
 The FMULG form will use a dynamic rounding mode.
 
+For Imm5fp or Imm10fp, see FADD.
+
 
 === FNEG (GFP) ===
 
@@ -2662,6 +3200,22 @@ The FMULG form will use a dynamic rounding mode.
 
 Negate the value of the double precision value in Rm and store the result in Rn. This effectively amounts to inverting bit 63 and leaving the other bits unchanged.
 
+
+
+=== FSQRTx (GFP, FDIV) ===
+
+* F0nm_1gCD  FSQRT		Rm, Rn		//(FDIV) Square Root
+* F0nm_1GCD  FSQRTX		Xm, Xn		//(FDIV) Square Root (GFPX)
+* F0nm_1gDD  FSQRTA		Rm, Rn		//(FDIV) Square Root (Approx)
+* F0nm_1GDD  FSQRTXA	Xm, Xn		//(FDIV) Square Root (GFPX, Approx)
+
+Perform a Floating-Point Square Root.
+
+The FSQRTA and FSQRTXA forms will perform a fast approximation without waiting for the result to converge on the correct answer.
+
+Note that SQRT will be defined as a Signed Square Root, as-in, the output sign will be equivalent to the input sign.
+
+This instruction will be part of the FDIV extension.
 
 
 === FSTCx (GFP) ===
@@ -2691,6 +3245,7 @@ Conversion to integer will truncate towards zero. Its output will be a 64-bit in
 * F0nm_5go9            FSUB		Rm, Ro, Rn		//(GFP) FSUB
 * F0nm_5Go9            FSUBX	Rm, Ro, Rn		//(GFPX) FSUB
 * F0nm_6goE            FSUBG	Rm, Ro, Rn		//(GFPX) FSUB
+* F0nm_6GoE          ? FSUB		Rm, Imm5fp, Rn		//(FpImm)
 * FFw0_00ii_F0nm_5go9  FSUB		Rm, Ro, Rn, Imm8
 * FFw0_00ii_F0nm_5Go9  FSUBX	Xm, Xo, Xn, Imm8
 
@@ -2698,8 +3253,10 @@ Subtract the double precision value in Ro from the value from Rm and store the r
 
 FSUBX will operate instead on a LongDouble value.
 
+For Imm5fp, see FADD.
 
-== Jumbo Instructions (Optional / Experimental) ==
+
+== Jumbo Instructions ==
 
 Moved to core ISA Spec.
 
