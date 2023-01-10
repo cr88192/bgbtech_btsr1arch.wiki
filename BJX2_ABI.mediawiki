@@ -23,6 +23,9 @@ The integer types will wrap at their nominal sizes, though types narrower than i
 
 Float16 will exist as a special type in the ABI, in that in most cases it will quietly promote to float. Within structures, arrays, and pointers, the type will remain as a 16-bit half-float. Within local variables or function arguments, it will normally promote to float unless its address is taken.
 
+When passed to or returned from a function in registers, scalar floating point arguments will be implicitly promoted to double.
+
+
 BFloat16 will be another floating point type, which is effectively a 32-bit float with the low 16 bits cut off. It has a higher dynamic range but less precision than half-float.
 
 Pointer types will normally be 64-bit, but a sub-ABI will exist with 32-bit pointers.
@@ -30,20 +33,19 @@ Pointer types will normally be 64-bit, but a sub-ABI will exist with 32-bit poin
 
 == Basic ABI ==
 
-Basic C ABI:
+Basic C ABI (32/64 bit):
 * R2..R7, R16..R23: Scratch
 * R8..R14: Callee Preserved
 * R15: Stack Pointer
 * R2/R3: Return Value
-* R2: Struct Return Address
-* R3: Owning 'this' Object (C++ and BS2)
+* R2: Struct Return Address (R3:R2 in 128-bit ABI)
+* R3: Owning 'this' Object (C++ and BS2, N/A 128-bit ABI)
+** R19:R18: Owning 'this' Object (128-bit ABI)
 * R4..R7, R20..R23: Register Arguments
 ** Structures are passed in 1 or 2 registers if they fit.
 ** Otherwise, structures are passed by reference.
-* (Hard FPU) FR0..FR7: Scratch
-* (Hard FPU) FR8..FR15: Callee Preserve
-* (Hard FPU) FR4..FR7: Float Arguments
 ** For Soft-FPU, Float and Double arguments will be passed in GPRs.
+** The newer GFP FPU will also pass FP values in GPRs.
 * R0/DLR: Volatile/Scratch
 * R1/DHR: Volatile/Scratch
 * GBR: Callee Preserve
@@ -52,10 +54,81 @@ Basic C ABI:
 * TBR: System
 ** TBR will be a System register, and should not be modified by normal code.
 ** The use of TBR is outside the scope of the basic C ABI.
+* This ABI may or may not use register spill space.
 
-If insufficient free registers exist to pass an argument, it and any following arguments of the same class will be passed on the stack. The stack will not have any spill space.
+Note that R16..R19 may be stomped during prolog and epilog sequences.
 
-Items on the stack will have a 8-byte alignment, with the size of stack frames kept to a 16-byte alignment. The creation of a stack frame is optional for leaf functions.
+The Basic ABI will be divided into 32 and 64 bit sub-variants.
+
+Specifics for the 32-bit sub-ABI:
+* The 32-bit ABI will not reserve spill space;
+* The 32-bit ABI will use 32-bit storage on-stack for 32-bit types.
+** This will include both integer and pointer types.
+
+
+Specifics for the 64-bit sub-ABI:
+* The 64-bit ABI will reserve spill space;
+* The 64-bit ABI will use 64-bit storage on-stack for 32-bit types.
+
+
+Basic C ABI (128 bit):
+* R2..R7, R16..R23: Scratch
+* R8..R14: Callee Preserved
+* R15: Stack Pointer
+* R3:R2: Return Value, Struct Return Address
+* R19:R18: Owning 'this' Object (128-bit ABI)
+* R4..R7, R20..R23, R36..R39, R52..R55: Register Arguments
+** Structures are passed in 1 or 2 registers if they fit.
+** Otherwise, structures are passed by reference (2 registers).
+** Float and Double arguments will be passed in GPRs.
+* R0/DLR: Volatile/Scratch
+* R1/DHR: Volatile/Scratch
+* GBR_HI, GBR: Callee Preserve
+** PBO Sub-ABI: GBR will be the base address for ".data" and ".bss".
+* TBR: System
+* This ABI will have spill space for 16 arguments.
+
+Extended Rn / Xn Registers:
+* R32..R39 | X32..X38: Scratch
+* R40..R47 | X40..X46: Callee Preserve
+* R48..R55 | X48..X54: Scratch
+* R56..R63 | X56..X62: Callee Preserve
+
+
+Extended C ABI (64 bit, XGPR):
+* R2..R7, R16..R23: Scratch
+* R8..R14: Callee Preserved
+* R15: Stack Pointer
+* R3:R2: Return Value, Struct Return Address
+* R18: Owning 'this' Object
+* R19: Scratch
+* R4..R7, R20..R23, R36..R39, R52..R55: Register Arguments
+** Structures are passed in 1 or 2 registers if they fit.
+** Otherwise, structures are passed by reference (2 registers).
+** Float and Double arguments will be passed in GPRs.
+* R0/DLR: Volatile/Scratch
+* R1/DHR: Volatile/Scratch
+* GBR: Callee Preserve
+* TBR: System
+* This ABI will have spill space for 16 arguments.
+
+
+If insufficient free registers exist to pass an argument, it and any following arguments of the same class will be passed on the stack.
+
+Old: The stack will not have any spill space.
+
+New: The stack may or may not have spill space, depending on ABI variant.
+If present, the size of the spill space will be equivalent to the number of register arguments. The caller will be required to provide this space regardless of the number of function arguments. This requirement will be N/A for leaf functions.
+
+Items on the stack will have a 8-byte alignment in the 64 and 128-bit ABI variants, with the size of stack frames kept to a 16-byte alignment. The creation of a stack frame is optional for leaf functions.
+
+Within the 32 bit ABI, 32 bit types will have a 32-bit alignment. However, the stack frame will still be required to have a 128-bit alignment.
+
+
+Primitive Types:
+* Small integer types will be sign or zero extended to 64 bits.
+* Small floating point types will be passed and returned as double.
+** Implicitly, float and half-float will be promoted to double.
 
 
 Structure Passing by value:
@@ -81,6 +154,25 @@ BS2 Style Vararg:
 * This array will be passed to the called function as a Tag Array.
 
 
+=== SoftFP and HardFP ===
+
+The SoftFP ABI (also used for GFP) will pass floating point arguments via GPRs. Nominally floating point values will be passed and returned as double-precision values.
+The FPU will also pass FP types as Double values in GPRs, and so in this sense will be equivalent to the SoftFP ABI.
+
+Packed floating point types will be passed in GPRs, with each element represented as an element within the GPR. Elements will be packed with lower numbered elements located in the low-order bits.
+
+
+=== Passing 128-bit Types ===
+
+Passing 128-bit types will be via a pair of GPRs, if both values will fit into GPRs (otherwise both will be passed on the stack). The passing of 128-bit types will not respect register alignment for SIMD types, and the passed pair may also straddle R7 and R20.
+
+The Extended Xn registers are not used for argument passing in the base ABI.
+
+Change: For modes where 128-bit operations exist, the ABI may require 128-bit types to be passed in even-numbered registers.
+
+If a 128-bit argument is located on the stack, it will be aligned to a 16-byte boundary.
+
+
 === 32-bit Sub ABI ===
 
 Is basically the same as the 64-bit ABI, except that 'long' and pointer values are reduced to 32 bits. The address space is nominally zero-extended, and maps to the low 4GB of the Userland space.
@@ -88,6 +180,13 @@ Is basically the same as the 64-bit ABI, except that 'long' and pointer values a
 Tagged Pointer types will remain as 64 bit.
 
 PE/COFF binaries using this mode are to be encoded as PE32, whereas those using the 64-bit ABI will be PE32+.
+
+
+=== 128-bit Extended ABI ===
+
+This will be an ABI variant where the default pointer size is widened to 128 bits.
+
+Tagged Pointer types will widen to 128 bits.
 
 
 === PBO Sub ABI ===
@@ -101,15 +200,37 @@ General:
 * GBR reload will be required for functions which may be called externally.
 ** This includes exported functions and function pointers.
 
-Example of a GBR reload (64 bit address space):
+Example of a GBR reload (64 bit address space, Old):
  LDI #offs_pbo_base, R0		//special reloc
  MOV.Q (GBR, DLR), R1
+ NOP4
  MOV R1, GBR
 
-Example of a GBR reload (32 bit address space):
+Example of a GBR reload (32 bit address space, Old):
  LDI #offs_pbo_base, R0		//special reloc
  MOV.L (GBR, DLR), R1
+ NOP4
  MOV R1, GBR
+
+Change (Old 2):
+Example of a GBR reload (No Jumbo):
+ MOV.Q (GBR, 0), R18
+ LDI #offs_pbo_base, R0		//(No Jumbo)
+ MOV.Q (R18, DLR), R18
+ MOV R18, GBR
+ 
+Example of a GBR reload (Jumbo):
+ MOV.Q (GBR, 0), R18
+ MOV.Q (R18, Disp33s), R18
+ MOV R18, GBR
+
+Change (New):
+ MOV.Q (GBR), R18
+ ( TBR12 Reloc / PEL4 Reloc 6 )
+ LDIZ #offs_pbo_base, R0
+ MOV.Q (R18, DLR), R18
+ MOV R18, GBR
+
 
 As emitted by the compiler, the PBO base offset will point to the start of the PBO data region, which will hold a pointer back to itself.
 
@@ -118,6 +239,8 @@ During fixup, this base offset will be replaced with a negative offset relative 
 This table will be mirrored between all data regions within a given process (with the index assignments shared between processes). Sufficient space is to be provided to manage both statically and dynamically loaded libraries.
 
 If a 12-bit displacement is used as the base address, this allows up to 512 binary images to be assigned an index.
+
+The NOP4 will be a 32-bit NOP instruction, and may be provided to allow space for double-indirect GBR reloads or similar.
 
 The specifics of intra and inter-process index assignment will depend on the implementation.
 
@@ -128,6 +251,17 @@ General:
 * Will be nominally accessed as an offset relative to TBR.
 * Special fixups may be used during program loading.
 * Will reside within ".tlsvar"
+
+
+=== Extended Pointers ===
+
+Extended Pointers will use 128 bits of storage space and cover a logical 96 bit address space. These will be handled as register pairs.
+
+This space will consist of two 48 bit parts:
+* The lower 48 bits will be the local address;
+* The high 48 bits will represent the quadrant.
+
+Within this space, narrow pointers will be relative to the base quadrant of the program (GBR).
 
 
 === Fat Pointers ===
@@ -441,6 +575,8 @@ If absent, these fields will be set to NULL. A list which is empty (but present)
 
 Fields and methods will be optional, and may be omitted on internal classes if the class is never accessed dynamically. Interfaces will be needed if an object may be dynamically cast to an interface.
 
+The FieldInfo lists will have a 32-bit alignment, and if the LSB of the RVA is set, this selects the Small variant.
+
 
 FieldInfo:
  FieldInfo {
@@ -448,6 +584,14 @@ FieldInfo:
    String_RVA sig;
    DWORD flags;
    DWORD offset;
+ }
+
+FieldInfoSmall:
+ FieldInfoSmall {
+   String_RVA24 name;
+   String_RVA24 sig;
+   DWORD flags;
+   WORD offset;
  }
 
 For interfaces, the FieldInfo is similar, but differs mostly in that name gives the interface QName, and sig gives an interface pointer.
@@ -465,7 +609,20 @@ Object and Variant will use the same representation, but will differ in their se
 Will be a 64-bit tagged type.
 Specifics will depend to some extent on the runtime.
 
-Current Scheme (4 bit MSB Tag):
+Tagged Reference (General)
+* Bits ( 63: 60)=Tag
+* Bits ( 59: 48)=ObjectTag / Attribute
+* Bits ( 47:  0)=Address(47:0)
+
+Tagged Reference (Extended)
+* Bits (127:112)=ObjectTag / Attribute
+* Bits (111: 64)=Address(95:48)
+* Bits ( 63: 60)=Tag
+* Bits ( 59: 48)=ObjectTag / Attribute
+* Bits ( 47:  0)=Address(47:0)
+
+
+Basic Scheme (4 bit MSB Tag, 64-bit format):
 * 0000: Object Pointer / Tagged Object
 * 0001: Sub-Spaces
 ** This is subdivied into various spaces between 32 and 56 bits.
@@ -473,22 +630,52 @@ Current Scheme (4 bit MSB Tag):
 ** 18..1B: 48-bit (1024 spaces)
 ** 1C..1D: 32-bit (16M spaces)
 ** 1E..1F: Reserved
-* 001z: Reserved
+* 0010: BoundedArray (Offset=0)
+** Low 48: Array Base (Data Area)
+** High 12: Array Length
+* 0011: BoundedArray_F8 (Offset=0)
 * 01zz: FixLong (62 bit)
+** 62-bit, Twos Complement
 * 10zz: Flonum (62 bit)
 ** Double shifted right 2 bits.
-* 1100: TagArray
+* 1100: TagArray (Base Adjust)
 ** Low 48: Array Base Object
 ** High 12: Base Offset.
-* 1101: Vec2F (2x Float, 30 bits each)
+* 1101: Tag Packed Vector
 * 1110: TypeTag Pointer
 ** High 12: Element Type
 * 1111: Raw Pointer
 ** Low 48: Address
 ** High 12: Reserved
+** (XMOV+Add): 60-bit Linear Address.
 
 The pointer value from the low 48 bits will be logically sign-extended to 64 bits if expressed as a machine pointer.
 
+
+Basic Scheme (4 bit Tag, 128-bit format):
+* 0000: Object Pointer / Tagged Object
+* 0001: Sub-Spaces
+** This is subdivied into various spaces between 32 and 56 bits.
+** 10..17: 120-bit (8 spaces)
+*** 10: Reserved
+*** 11: Reserved
+*** 12: Vec3 (3x Float40)
+*** 13: Vec4 (4x Float30)
+** 18..1B: 112-bit (1024 spaces)
+** 1C..1D:  96-bit (16M spaces)
+** 1E: 64-bit (256T spaces)
+** 1F: Reserved
+* 0010: BoundedArray
+* 0011: DoubleBoundArray
+* 0100: Fixnum (124 bit, Sign Extend, Flipped)
+* 0101: Flonum (124 bit, Float128, Flipped)
+* 0110: DoubleBoundArray_F16
+* 0111: Reserved
+* 10xx: Reserved
+* 1100: TagArray (Base Adjust)
+* 1101: Reserved
+* 1110: Reserved
+* 1111: Reserved
 
 Fat Variant:
 * Will be 128 bit, with the low 64 bits as in a normal variant.
@@ -504,6 +691,13 @@ If a Fat Pointer or Fat Variant type is coerced into a narrow variant (and can't
 Tagged Object
 * Low 48=Address
 * High 12=ObjectTag
+
+Tagged Object (Extended)
+* Bits (127:112)=Reserved
+* Bits (111: 64)=Address(95:48)
+* Bits ( 63: 60)=Tag
+* Bits ( 59: 48)=ObjectType
+* Bits ( 47:  0)=Address(47:0)
 
 
 The Object Type Tag (ObjectTag) will be an index into a table which exists at runtime, and as such most of its index values will not be fixed. Instead, object types will be identified via a name.
@@ -610,3 +804,129 @@ Typed Tag Pointers are not to be used for normal object types.
 
 Note that C++ style classes coerced over to "object" or "variant" will instead be expressed via a Tagged Object.
 
+
+=== Tag Packed Vector ===
+
+Packed Vector (Vec3F):
+  (63:60): Tag (E)
+  (59:58): Sub-Tag1 (00=Vec2F, 01=Vec3F, 1x=Fixed Point)
+  (57:54): Y (Mantissa Extension)
+  (53:48): X (Mantissa Extension)
+  (47:32): Z (S.E5.M10)
+  (31:16): Y (S.E5.M10 + M5)
+  (15: 0): X (S.E5.M10 + M5)
+
+Packed Vector (Vec2F):
+  (63:60): Tag (E)
+  (59:58): Sub-Tag1
+  (57:56): Sub-Tag2 / Shift Select (fixed point)
+  (55:28): Y (S.E8.M19)
+  (27: 0): X (S.E8.M19)
+
+
+=== Bounded Array ===
+
+Bounded Array
+* Bits ( 63: 60)=Tag (0010)
+* Bits ( 59: 48)=Array Bound
+* Bits ( 47:  0)=Address
+
+Bounded Array (Extended)
+* Bits (127:112)=ArrayBound(27:12)
+* Bits (111: 64)=Address(95:48)
+* Bits ( 63: 60)=Tag (0010)
+* Bits ( 59: 48)=ArrayBound(11:0)
+* Bits ( 47:  0)=Address(47:0)
+
+
+In the Extended form, the Bound will be given in 16-byte units.
+* The array will also require a 16-byte alignment.
+* This will have a maximum size of 4GB
+
+
+Double Bounded Array (Extended, Alternate)
+* Bits (127:124)=Element Size
+* Bits (123:112)=Array Lower Bound / Bias
+* Bits (111: 64)=Address(95:48)
+* Bits ( 63: 60)=Tag (0011)
+* Bits ( 59: 48)=Array Upper Bound / Size
+* Bits ( 47:  0)=Address(47:0)
+
+Element Sizes / Array Size Limit:
+* 0= 16B /  64K
+* 1= 64B / 256K
+* 2=256B /   1M
+* 3=  1K /   4M
+* 4=  4K /   1M
+* 5= 16K /  64M
+* 6= 64K / 256M
+* 7=256K /   1G
+* 8= 16B /  64K (Const Flag)
+* 9= 64B / 256K (Const Flag)
+* A=256B /   1M (Const Flag)
+* B=  1K /   4M (Const Flag)
+* C=  4K /   1M (Const Flag)
+* D= 16K /  64M (Const Flag)
+* E= 64K / 256M (Const Flag)
+* F=256K /   1G (Const Flag)
+
+
+Bounded arrays with a const-flag status should not be written to.
+The CPU may be allowed to fault if storing to an address with this flag set.
+
+Bounded Arrays will have an implicit No-Execute Status.
+
+
+
+=== Bounded Array F8 ===
+
+Bounded Array (F8)
+* Bits (63:60)=Tag (0011)
+* Bits (59:56)=Array Bias
+* Bits (55:48)=Array Bound
+* Bits (47: 0)=Address
+
+
+The array bound is given in bits (55:48) as an E5.F3 microfloat.
+* 00:  0  01:  1  02:  2  03:  3  04:  4  05:  5  06:  6  07:  7
+* 08:  8  09:  9  0A: 10  0B: 11  0C: 12  0D: 13  0E: 14  0F: 15
+* 10: 16  11: 18  12: 20  13: 22  14: 24  15: 26  16: 28  17: 30
+* 18: 32  19: 36  1A: 40  1B: 44  1C: 48  1D: 52  1E: 56  1F: 60
+* 20: 64  11: 72  12: 80  13: 88  14: 96  15:104  16:112  17:120
+* 28:128  19:144  1A:160  1B:176  1C:192  1D:208  1E:224  1F:240
+* 30:256  ...
+* 38:512  ...
+* ...
+
+The Bias is a value with the same exponent as the Bound, but represents a non-normalized value. It is added to the index prior to checking against the bound.
+
+
+This pointer type may be used to point to a Tag Array.
+In this case, the pointer will point to the start of the Data Area.
+The Data Area will be preceded either by an Tag Array Header or a Dummy Header encoding a back-link to the array header.
+
+
+=== Double Bounded Array F16 (Possible) ===
+
+DoubleBoundArray F16:
+* Bits (127:112)=ArrayBound(F16)
+* Bits (111: 64)=Base Address
+* Bits ( 63: 60)=Tag (0110)
+* Bits ( 59: 56)=Access Type
+* Bits ( 55: 48)=Element Type
+* Bits ( 47:  0)=Current Address
+
+The F16 bound will be given as an E6.F10 microfloat:
+* 0000..07FF:     0.. 2047
+* 0800..0BFF:  2048.. 4094
+* 0C00..0FFF:  4096.. 8188
+* 1000..13FF:  8192..16376
+* 1400..17FF: 16384..32752
+* ...
+
+This format will consist of a pair of 48 bit addresses:
+* The Base Address will give the lower bound of the array.
+** The Base Address + F16 Bound will give the upper bound.
+* The Current Address will give a pointer into the array.
+
+This mode will encode a quadrant-local address.
