@@ -199,37 +199,22 @@ General:
 ** Each binary will have its offset fixed up to the appropriate index.
 * GBR reload will be required for functions which may be called externally.
 ** This includes exported functions and function pointers.
-
-Example of a GBR reload (64 bit address space, Old):
- LDI #offs_pbo_base, R0		//special reloc
- MOV.Q (GBR, DLR), R1
- NOP4
- MOV R1, GBR
-
-Example of a GBR reload (32 bit address space, Old):
- LDI #offs_pbo_base, R0		//special reloc
- MOV.L (GBR, DLR), R1
- NOP4
- MOV R1, GBR
-
-Change (Old 2):
-Example of a GBR reload (No Jumbo):
- MOV.Q (GBR, 0), R18
- LDI #offs_pbo_base, R0		//(No Jumbo)
- MOV.Q (R18, DLR), R18
- MOV R18, GBR
  
-Example of a GBR reload (Jumbo):
+Example of a GBR reload (Non-Jumbo):
  MOV.Q (GBR, 0), R18
- MOV.Q (R18, Disp33s), R18
- MOV R18, GBR
-
-Change (New):
- MOV.Q (GBR), R18
  ( TBR12 Reloc / PEL4 Reloc 6 )
  LDIZ #offs_pbo_base, R0
  MOV.Q (R18, DLR), R18
  MOV R18, GBR
+
+Example of a GBR reload (Jumbo):
+ MOV.Q (GBR, 0), R18
+ ( TBR12 Reloc / PEL4 Reloc 6 )
+ MOV.Q (R18, Disp33s), R18
+ MOV R18, GBR
+
+Note that ABI variants which use R18 for 'this' may instead use R3 or similar for GBR reload. The choice of register is not fixed in this mechanism.
+
 
 
 As emitted by the compiler, the PBO base offset will point to the start of the PBO data region, which will hold a pointer back to itself.
@@ -262,6 +247,8 @@ This space will consist of two 48 bit parts:
 * The high 48 bits will represent the quadrant.
 
 Within this space, narrow pointers will be relative to the base quadrant of the program (GBR).
+
+For normal use, in this ABI it will be assumed that the code and data quadrants are equal. Cases which have these as non-equal will not be defined here.
 
 
 === Fat Pointers ===
