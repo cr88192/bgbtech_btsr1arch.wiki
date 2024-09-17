@@ -2,6 +2,7 @@ Yet another ISA design idea.
 * This ISA design will drop WEX
 ** Will instead assume the use of superscalar.
 * Will assume sharing a CPU core with 64-bit RISC-V.
+** Possible CoEx Mode, where both run at the same time.
 * Will assume 32/64/96 bit instruction sizes.
 
 
@@ -70,7 +71,7 @@ May also mimic the RISC-V Mapping and/or use the RISC-V ABI.
 Any operations using 128-bit inputs or outputs will use even register pairs. 
 * Encoding such an operation with an Odd register number will be invalid.
 * Encoding these operations with R0..R3 will be reserved/invalid.
-
+* R0 as an input will be understood as 128-bit Zero.
 
 Encoding:
 * ZZoo-oooo-ZZmm-mmmm-ZZnn-nnnn-ZZZZ-YYPP  (3R)
@@ -82,12 +83,29 @@ Encoding:
 * iiii-iiii-iiii-iiii-Zjjj-jjjj-kkkk-YYPP  (Imm27, Jumbo-Only)
 
 PP:
-* 00: OP?T  (Conditional True)
-* 01: OP?F  (Conditional False)
-* 10: Jumbo Prefix (J23/J27)
-* 11: OP    (Scalar)
+* 00: OP    (Unconditional)
+* 01: Jumbo Prefix (J23/J27)
+* 10: OP?T  (Conditional True)
+* 11: OP?F  (Conditional False)
 
-Predication will be controlled by the SR.T bit.
+Predication will be controlled by a T bit.
+* This bit may be in an architectural status register, along with the mode.
+
+
+Possible, RV64-CoEx Mode:
+* 00: OP (Unconditional)
+* 01: Jumbo
+* 10: Reserved
+* 11: RV64 Op
+
+If supported, in CoEx Mode:
+* Disallows Predication
+* Disables RV 'C' Extension
+* Say, 2b Mode:
+** 00: RV64G / RV64GC
+** 01: Resv
+** 10: This ISA
+** 11: CoEx
 
 
 YY:
@@ -140,16 +158,6 @@ Branch Scale:
 2R Block:
 * 00ZZ-ZZZZ-01mm-mmmm-ZZnn-nnnn-0000-00PP  (2R Space)
 
-* 0000-0000-01mm-mmmm-00nn-nnnn-0000-00PP  CMPEQ    Rm, Rn  //T=Rm EQ Rn
-* 0000-0000-01mm-mmmm-01nn-nnnn-0000-00PP  CMPLT    Rm, Rn
-* 0000-0000-01mm-mmmm-10nn-nnnn-0000-00PP  CMPNE    Rm, Rn
-* 0000-0000-01mm-mmmm-11nn-nnnn-0000-00PP  CMPLTU   Rm, Rn
-
-* 0000-0001-01mm-mmmm-00nn-nnnn-0000-00PP  TSTZ     Rm, Rn  //T=!(Rm AND Rn)
-* 0000-0001-01mm-mmmm-01nn-nnnn-0000-00PP  CMPGE    Rm, Rn
-* 0000-0001-01mm-mmmm-10nn-nnnn-0000-00PP  TSTNZ    Rm, Rn
-* 0000-0001-01mm-mmmm-11nn-nnnn-0000-00PP  CMPGEU   Rm, Rn
-
 * 0000-0010-01mm-mmmm-00nn-nnnn-0000-00PP  EXTS.B   Rm, Rn
 * 0000-0010-01mm-mmmm-01nn-nnnn-0000-00PP  EXTS.W   Rm, Rn
 * 0000-0010-01mm-mmmm-10nn-nnnn-0000-00PP  EXTU.B   Rm, Rn
@@ -158,11 +166,7 @@ Branch Scale:
 ** EXTS.L   Rm, Rn  => ADDS.L   Rm, ZR, Rn
 ** EXTU.L   Rm, Rn  => ADDU.L   Rm, ZR, Rn
 ** MOV      Rm, Rn  => ADD      Rm, ZR, Rn
-
-* 0000-0011-01mm-mmmm-00nn-nnnn-0000-00PP  FCMPEQ   Rm, Rn  //T=Rm EQ Rn
-* 0000-0011-01mm-mmmm-01nn-nnnn-0000-00PP  FCMPLT   Rm, Rn
-* 0000-0011-01mm-mmmm-10nn-nnnn-0000-00PP  FCMPNE   Rm, Rn
-* 0000-0011-01mm-mmmm-11nn-nnnn-0000-00PP  FCMPGE   Rm, Rn
+** MOVX     Xm, Xn  => ADD.X    Xm, ZR, Xn
 
 * 0000-0100-01mm-mmmm-00nn-nnnn-0000-00PP  FLDCI    Rm, Rn  //Load Int64
 * 0000-0100-01mm-mmmm-01nn-nnnn-0000-00PP  FLDCIU   Rm, Rn  //Load UInt64
@@ -185,6 +189,7 @@ Branch Scale:
 * 00oo-oooo-11mm-mmmm-01nn-nnnn-0000-00PP  TSTZ     Rm, Ro, Rn	//Rn=!(Rm AND Ro)
 * 00oo-oooo-11mm-mmmm-10nn-nnnn-0000-00PP  SGEU     Rm, Ro, Rn
 * 00oo-oooo-11mm-mmmm-11nn-nnnn-0000-00PP  TSTNZ    Rm, Ro, Rn
+** Rn==ZR: Update T instead.
 
 * 01oo-oooo-00mm-mmmm-00nn-nnnn-0000-00PP  ADD     Rm, Ro, Rn
 * 01oo-oooo-00mm-mmmm-01nn-nnnn-0000-00PP  SUB     Rm, Ro, Rn
@@ -213,7 +218,7 @@ Branch Scale:
 * 10oo-oooo-01mm-mmmm-11nn-nnnn-0000-00PP  -
 * 10oo-oooo-10mm-mmmm-00nn-nnnn-0000-00PP  FMOV.F  (Rm, Ro), Rn
 * 10oo-oooo-10mm-mmmm-01nn-nnnn-0000-00PP  FMOV.H  (Rm, Ro), Rn
-* 10oo-oooo-10mm-mmmm-10nn-nnnn-0000-00PP  MOV.C   (Rm, Ro), Cn
+* 10oo-oooo-10mm-mmmm-10nn-nnnn-0000-00PP ? MOV.C   (Rm, Ro), Cn
 * 10oo-oooo-10mm-mmmm-11nn-nnnn-0000-00PP  MOV.X   (Rm, Ro), Xn
 * 10oo-oooo-11mm-mmmm-00nn-nnnn-0000-00PP  -
 * 10oo-oooo-11mm-mmmm-01nn-nnnn-0000-00PP  -
@@ -229,7 +234,7 @@ Branch Scale:
 * 11oo-oooo-01mm-mmmm-11nn-nnnn-0000-00PP  LEA.Q   Rn, (Rm, Ro)
 * 11oo-oooo-10mm-mmmm-00nn-nnnn-0000-00PP  FMOV.F  Rn, (Rm, Ro)
 * 11oo-oooo-10mm-mmmm-01nn-nnnn-0000-00PP  FMOV.H  Rn, (Rm, Ro)
-* 11oo-oooo-10mm-mmmm-10nn-nnnn-0000-00PP  MOV.C   Cn, (Rm, Ro)
+* 11oo-oooo-10mm-mmmm-10nn-nnnn-0000-00PP ? MOV.C   Cn, (Rm, Ro)
 * 11oo-oooo-10mm-mmmm-11nn-nnnn-0000-00PP  MOV.X   Xn, (Rm, Ro)
 * 11oo-oooo-11mm-mmmm-00nn-nnnn-0000-00PP  -
 * 11oo-oooo-11mm-mmmm-01nn-nnnn-0000-00PP  -
@@ -270,6 +275,15 @@ Branch Scale:
 * 01oo-oooo-11mm-mmmm-10nn-nnnn-0001-00PP  FDIVA   Rm, Ro, Rn
 * 01oo-oooo-11mm-mmmm-11nn-nnnn-0001-00PP  FCMPGE  Rm, Ro, Rn
 
+* 11oo-oooo-00mm-mmmm-00nn-nnnn-0001-00PP  ADD.X   Xm, Xo, Xn
+* 11oo-oooo-00mm-mmmm-01nn-nnnn-0001-00PP  SUB.X   Xm, Xo, Xn
+* 11oo-oooo-00mm-mmmm-10nn-nnnn-0001-00PP  SRA.X   Xm, Xo, Xn
+* 11oo-oooo-00mm-mmmm-11nn-nnnn-0001-00PP  SRL.X   Xm, Xo, Xn
+* 11oo-oooo-01mm-mmmm-00nn-nnnn-0001-00PP  SLL.X   Xm, Xo, Xn
+* 11oo-oooo-01mm-mmmm-01nn-nnnn-0001-00PP  AND.X   Xm, Xo, Xn
+* 11oo-oooo-01mm-mmmm-10nn-nnnn-0001-00PP  OR.X    Xm, Xo, Xn
+* 11oo-oooo-01mm-mmmm-11nn-nnnn-0001-00PP  XOR.X   Xm, Xo, Xn
+
 
 
 3RI Block:
@@ -283,6 +297,7 @@ Branch Scale:
 * iiii-iiii-iimm-mmmm-10nn-nnnn-0011-10PP  SGTU    Rm, Imm10s, Rn
 * iiii-iiii-iimm-mmmm-11nn-nnnn-0011-10PP  TSTNZ   Rm, Imm10s, Rn
 ** SLE/SGE/SGEU can be faked by adjusting immediate value by 1.
+** Rn==ZR: Update T instead.
 
 * iiii-iiii-iimm-mmmm-00nn-nnnn-0100-10PP  ADD     Rm, Imm10u, Rn
 * iiii-iiii-iimm-mmmm-01nn-nnnn-0100-10PP  SUB     Rm, Imm10u, Rn
@@ -318,14 +333,7 @@ Branch Scale:
 
 2RI-Imm10 Block:
 
-* iiii-iiii-ii00-0000-00nn-nnnn-1100-10PP  CMPEQ   Imm10s, Rn
-* iiii-iiii-ii00-0000-01nn-nnnn-1100-10PP  CMPLT   Imm10s, Rn
-* iiii-iiii-ii00-0000-10nn-nnnn-1100-10PP  CMPNE   Imm10s, Rn
-* iiii-iiii-ii00-0000-11nn-nnnn-1100-10PP  CMPLTU  Imm10s, Rn
-* iiii-iiii-ii00-0001-00nn-nnnn-1100-10PP  TSTZ    Imm10s, Rn  //(Rn&Imm)==0
-* iiii-iiii-ii00-0001-01nn-nnnn-1100-10PP  CMPGT   Imm10s, Rn
-* iiii-iiii-ii00-0001-10nn-nnnn-1100-10PP  TSTNZ   Imm10s, Rn  //(Rn&Imm)!=0
-* iiii-iiii-ii00-0001-11nn-nnnn-1100-10PP  CMPGTU  Imm10s, Rn
+* iiii-iiii-iiZZ-ZZZZ-ZZnn-nnnn-11ZZ-10PP (2RI-Imm10)
 
 
 Load/Store/Imm16/Branch Block:
@@ -384,20 +392,20 @@ Load/Store/Imm16/Branch Block:
 * iiii-iiii-iiii-iiii-10nn-nnnn-1100-11PP  ADD      Imm16u, Rn
 * iiii-iiii-iiii-iiii-11nn-nnnn-1100-11PP  ADD      Imm16n, Rn
 * iiii-iiii-iiii-iiii-00nn-nnnn-1101-11PP  SHORI    Imm16u, Rn
-* iiii-iiii-iiii-iiii-01nn-nnnn-1101-11PP  FLDCH    Imm16n, Rn
+* iiii-iiii-iiii-iiii-01nn-nnnn-1101-11PP  FLDCH    Imm16u, Rn
 * iiii-iiii-iiii-iiii-10nn-nnnn-1101-11PP  LEA.Q    (GBR, Imm16u), Rn
 * iiii-iiii-iiii-iiii-11nn-nnnn-1101-11PP  -
 * iiii-iiii-iiii-iiii-00nn-nnnn-1110-11PP  -
 * iiii-iiii-iiii-iiii-01nn-nnnn-1110-11PP  -
 * iiii-iiii-iiii-iiii-10nn-nnnn-1110-11PP  -
 * iiii-iiii-iiii-iiii-11nn-nnnn-1110-11PP  -
-* iiii-iiii-iiii-iiii-0jjj-jjjj-1111-11PP  BRA      Disp23s
-* iiii-iiii-iiii-iiii-1jjj-jjjj-1111-11PP  BSR      Disp23s
+* iiii-iiii-iiii-iiii-0jjj-jjjj-1111-11PP  BRA      Disp23s / JAL R0, Disp23s
+* iiii-iiii-iiii-iiii-1jjj-jjjj-1111-11PP  BSR      Disp23s / JAL R1, Disp23s
 ** BRA and BSR will have a range of +/- 16MB.
 
 
 Jumbo Prefixes:
-* iiii-iiii-iiii-iiii-0jjj-jjjj-1110-1110  J23_IMM
-* iiii-iiii-iiZZ-ZZZZ-0ZZZ-ZZZZ-1111-1110  J23_OP
-* iiii-iiii-iiii-iiii-1jjj-jjjj-kkkk-1110  J27_IMM
+* iiii-iiii-iiii-iiii-0jjj-jjjj-1110-1101  J23_IMM
+* iiii-iiii-iiZZ-ZZZZ-0ZZZ-ZZZZ-1111-1101  J23_OP
+* iiii-iiii-iiii-iiii-1jjj-jjjj-kkkk-1101  J27_IMM
 * Other patterns are reserved for now.
