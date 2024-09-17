@@ -131,11 +131,13 @@ Branch Scale:
 * Branches will be relative to the PC of the current instruction.
 
 
+1R Block:
 * 0000-0000-00ZZ-ZZZZ-ZZnn-nnnn-0000-00PP  (1R Space)
 * 0000-0000-0000-0000-00zz-zzzz-0000-00PP  INVALID
 * 0000-0000-0000-0000-01zz-zzzz-0000-00PP  ECALL
 * 0000-0000-0000-0000-10zz-zzzz-0000-00PP  EBREAK
 
+2R Block:
 * 00ZZ-ZZZZ-01mm-mmmm-ZZnn-nnnn-0000-00PP  (2R Space)
 
 * 0000-0000-01mm-mmmm-00nn-nnnn-0000-00PP  CMPEQ    Rm, Rn  //T=Rm EQ Rn
@@ -173,6 +175,7 @@ Branch Scale:
 * 0000-0101-01mm-mmmm-11nn-nnnn-0000-00PP  FSTCF    Rm, Rn  //Store Single
 
 
+3R Blocks:
 
 * 00oo-oooo-10mm-mmmm-00nn-nnnn-0000-00PP  SLT      Rm, Ro, Rn	//Rn=Rm LT Ro
 * 00oo-oooo-10mm-mmmm-01nn-nnnn-0000-00PP  SEQ      Rm, Ro, Rn
@@ -269,6 +272,8 @@ Branch Scale:
 
 
 
+3RI Block:
+
 * iiii-iiii-iimm-mmmm-00nn-nnnn-0010-10PP  SLT     Rm, Imm10s, Rn
 * iiii-iiii-iimm-mmmm-01nn-nnnn-0010-10PP  SEQ     Rm, Imm10s, Rn
 * iiii-iiii-iimm-mmmm-10nn-nnnn-0010-10PP  SLTU    Rm, Imm10s, Rn
@@ -277,6 +282,7 @@ Branch Scale:
 * iiii-iiii-iimm-mmmm-01nn-nnnn-0011-10PP  TSTZ    Rm, Imm10s, Rn
 * iiii-iiii-iimm-mmmm-10nn-nnnn-0011-10PP  SGTU    Rm, Imm10s, Rn
 * iiii-iiii-iimm-mmmm-11nn-nnnn-0011-10PP  TSTNZ   Rm, Imm10s, Rn
+** SLE/SGE/SGEU can be faked by adjusting immediate value by 1.
 
 * iiii-iiii-iimm-mmmm-00nn-nnnn-0100-10PP  ADD     Rm, Imm10u, Rn
 * iiii-iiii-iimm-mmmm-01nn-nnnn-0100-10PP  SUB     Rm, Imm10u, Rn
@@ -310,6 +316,8 @@ Branch Scale:
 * 1iii-iiii-11mm-mmmm-11nn-nnnn-0111-10PP  SLL.X   Xm, Imm7u, Xn	//(ALUX)
 
 
+2RI-Imm10 Block:
+
 * iiii-iiii-ii00-0000-00nn-nnnn-1100-10PP  CMPEQ   Imm10s, Rn
 * iiii-iiii-ii00-0000-01nn-nnnn-1100-10PP  CMPLT   Imm10s, Rn
 * iiii-iiii-ii00-0000-10nn-nnnn-1100-10PP  CMPNE   Imm10s, Rn
@@ -319,6 +327,8 @@ Branch Scale:
 * iiii-iiii-ii00-0001-10nn-nnnn-1100-10PP  TSTNZ   Imm10s, Rn  //(Rn&Imm)!=0
 * iiii-iiii-ii00-0001-11nn-nnnn-1100-10PP  CMPGTU  Imm10s, Rn
 
+
+Load/Store/Imm16/Branch Block:
 
 * iiii-iiii-iimm-mmmm-00nn-nnnn-0000-11PP  MOV.B   (Rm, Disp10s), Rn / LB
 * iiii-iiii-iimm-mmmm-01nn-nnnn-0000-11PP  MOV.W   (Rm, Disp10s), Rn / LH
@@ -367,6 +377,7 @@ Branch Scale:
 * iiii-iiii-iimm-mmmm-10nn-nnnn-1001-11PP  BLTU     Rm, Rn, Disp10s
 * iiii-iiii-iimm-mmmm-11nn-nnnn-1001-11PP  BGEU     Rm, Rn, Disp10s
 ** BLT and BGE will share the same encodings as BGT and BLE.
+** They are equivalent apart from flipping arguments.
 
 * iiii-iiii-iiii-iiii-00nn-nnnn-1100-11PP  MOV      Imm16u, Rn
 * iiii-iiii-iiii-iiii-01nn-nnnn-1100-11PP  MOV      Imm16n, Rn
